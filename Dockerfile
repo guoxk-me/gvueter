@@ -29,7 +29,7 @@ LABEL org.opencontainers.image.source="https://github.com/gvueter/gvueter" \
 
 ENV API_UPSTREAM="" \
   APP_BASE_PATH=$VITE_BASE_PATH \
-  BACKEND_READY_PATH="/api/health/ready" \
+  BACKEND_READY_PATH="/health/ready" \
   CSP_CONNECT_SRC_EXTRA="" \
   CSP_FRAME_SRC_EXTRA="" \
   PUBLIC_API_BASE_URL="/api"

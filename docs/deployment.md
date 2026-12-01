@@ -1,6 +1,6 @@
 # Deployment
 
-Status: Implemented standalone frontend; gnester-lite pairing remains unexecuted.
+Status: Implemented standalone and paired configurations.
 
 ## Build
 
@@ -12,6 +12,8 @@ pnpm run build
 ```
 
 The public `runtime-config.json` uses schema version 2 and contains only `api.baseUrl`. It is fetched with `no-store` before Vue mounts. A missing, invalid, oversized, or wrong-MIME configuration stops startup and shows a retry screen.
+
+For development, set `VITE_DEV_API_UPSTREAM` to the backend HTTP(S) origin to proxy API, probe and Swagger paths through Vite.
 
 ## Static hosting
 
@@ -28,12 +30,12 @@ The container runs unprivileged Nginx on port 8080 with a read-only root filesys
 
 ```sh
 docker run --rm -p 8080:8080 \
-  -e API_UPSTREAM=http://backend:8080 \
-  -e PUBLIC_API_BASE_URL=/api/v1 \
-  -e BACKEND_READY_PATH=/api/health/ready \
+  -e API_UPSTREAM=http://backend:3000 \
+  -e PUBLIC_API_BASE_URL=/api \
+  -e BACKEND_READY_PATH=/health/ready \
   gvueter:local
 ```
 
-The gateway forwards the complete API path/query, Authorization, forwarding metadata, and a safe request ID. `/readyz` probes the configured backend when present. The actual gnester-lite integration has not been executed. `compose.yaml` exposes the same options.
+The gateway forwards the complete API path/query, Authorization, forwarding metadata, and a safe request ID. `/readyz` probes the configured backend when present. The proxy preserves the browser Host (including the port) for CSRF validation and returns the backend request ID. `compose.yaml` exposes the same options.
 
 The container emits CSP, no-sniff, frame denial, referrer and permissions headers. Runtime configuration contains no credentials. See [Security](./security.md), [Runbook](./runbook.md), and [Rollback](./rollback.md).

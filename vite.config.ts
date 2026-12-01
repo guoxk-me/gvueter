@@ -17,10 +17,23 @@ export default defineConfig(({ mode }) => {
   if (pwaSetting !== 'true' && pwaSetting !== 'false')
     throw new Error('VITE_ENABLE_PWA must be exactly "true" or "false".')
 
+  const upstream = process.env.VITE_DEV_API_UPSTREAM ?? environment.VITE_DEV_API_UPSTREAM
+  // AI modified: preserve the browser Host for the backend's same-origin check.
+  if (upstream) {
+    if (!/^https?:\/\/[^\s\\/@?#]+\/?$/i.test(upstream) || !URL.canParse(upstream))
+      throw new Error('VITE_DEV_API_UPSTREAM must be a credential-free HTTP(S) origin.')
+  }
   const isPwaEnabled = pwaSetting === 'true'
 
   return {
     base: basePath,
+    server: {
+      proxy: upstream
+        ? {
+            '^/(?:api|health|docs(?:-json|-yaml)?)(?:[/?]|$)': { target: upstream, changeOrigin: false },
+          }
+        : undefined,
+    },
     define: {
       __GVUETER_PWA_ENABLED__: JSON.stringify(isPwaEnabled),
     },

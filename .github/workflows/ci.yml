@@ -92,16 +92,17 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:8080/healthz
           curl --fail --silent http://127.0.0.1:8080/runtime-config.json | grep --fixed-strings '"schemaVersion":2'
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/v1/probe)" = 503
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/auth/session)" = 503
           docker rm -f gvueter-standalone
-          docker run -d --name gvueter-backend --network gvueter-ci-network --network-alias backend node:24.18.0-alpine3.23 node -e 'require("node:http").createServer((req,res)=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify({url:req.url,requestId:req.headers["x-request-id"]??null}))}).listen(8080,"0.0.0.0")'
-          docker run -d --name gvueter-paired --network gvueter-ci-network -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp:mode=1777 --cap-drop ALL --security-opt no-new-privileges -e API_UPSTREAM=http://backend:8080 -e PUBLIC_API_BASE_URL=/api/v1 -e BACKEND_READY_PATH=/api/health/ready gvueter-ci:${{ github.sha }}
+          docker run -d --name gvueter-backend --network gvueter-ci-network --network-alias backend node:24.18.0-alpine3.23 node -e 'require("node:http").createServer((req,res)=>{res.setHeader("Content-Type","application/json");res.statusCode=["/health/ready","/api/auth/session"].includes(req.url)?200:404;res.end(JSON.stringify({url:req.url,host:req.headers.host}))}).listen(8080,"0.0.0.0")'
+          docker run -d --name gvueter-paired --network gvueter-ci-network -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp:mode=1777 --cap-drop ALL --security-opt no-new-privileges -e API_UPSTREAM=http://backend:8080 gvueter-ci:${{ github.sha }}
           for attempt in {1..30}; do
             if curl --fail --silent http://127.0.0.1:8080/readyz >/dev/null; then break; fi
             if [ "$attempt" = 30 ]; then docker logs gvueter-paired; exit 1; fi
             sleep 1
           done
-          curl --fail --silent http://127.0.0.1:8080/api/v1/probe | grep --fixed-strings '"url":"/api/v1/probe"'
+          curl --fail --silent http://127.0.0.1:8080/readyz | grep --fixed-strings '"url":"/health/ready"'
+          curl --fail --silent http://127.0.0.1:8080/api/auth/session | grep --fixed-strings '"url":"/api/auth/session","host":"127.0.0.1:8080"'
           docker rm -f gvueter-paired gvueter-backend
           docker network rm gvueter-ci-network
       - name: Generate SPDX SBOM

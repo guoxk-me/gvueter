@@ -25,5 +25,7 @@ registerRoute(
 )
 
 registerRoute(new NavigationRoute(createHandlerBoundToURL(`${applicationBasePath}index.html`), {
+  // AI modified: backend navigation must receive its own HTTP response.
+  denylist: [/^\/(?:api|health)(?:[/?#]|$)/, /^\/(?:healthz|readyz|docs(?:-json|-yaml)?)(?:[/?#]|$)/],
   allowlist: [new RegExp(`^${applicationBasePath}`)],
 }))

@@ -15,7 +15,7 @@ mkdir -p \
 public_api_base_url=${PUBLIC_API_BASE_URL:-/api}
 app_base_path=${APP_BASE_PATH:-/}
 api_upstream=${API_UPSTREAM:-}
-backend_ready_path=${BACKEND_READY_PATH:-/api/health/ready}
+backend_ready_path=${BACKEND_READY_PATH:-/health/ready}
 csp_connect_extra=${CSP_CONNECT_SRC_EXTRA:-}
 csp_frame_extra=${CSP_FRAME_SRC_EXTRA:-}
 nginx_resolver=${NGINX_RESOLVER:-$(awk '/^nameserver / { print $2; exit }' /etc/resolv.conf)}

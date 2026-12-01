@@ -1,6 +1,6 @@
 # Gvueter
 
-Gvueter is a Vue 3 frontend foundation. It retains the toolchain, official shadcn-vue primitives, runtime API configuration, PWA capability, and deployment pipeline. The public home page works without a backend. Previous admin business modules, Mock handlers, and API contracts have been removed.
+Gvueter is a Vue 3 frontend foundation. It retains the toolchain, official shadcn-vue primitives, runtime API configuration, PWA capability, and deployment pipeline. The public home page works without a backend. The optional gnester-lite client provides typed, runtime-validated session lookup.
 
 ## Requirements
 
@@ -40,4 +40,4 @@ pnpm run release:check
 - [Runbook](./docs/runbook.md)
 - [Rollback](./docs/rollback.md)
 
-The future gnester-lite integration is opt-in. Set `PUBLIC_API_BASE_URL=/api/v1` and `API_UPSTREAM` when the backend is available. This repository does not claim that old admin endpoints exist in gnester-lite.
+For local pairing, set `VITE_DEV_API_UPSTREAM=http://127.0.0.1:3000`. For container pairing, set `API_UPSTREAM` to the backend origin. Both forward `/api` with the browser Host. See [API contracts](./docs/api-contracts.md) for snapshot updates and [Testing](./docs/testing.md) for integration checks.
