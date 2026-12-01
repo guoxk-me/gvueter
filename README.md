@@ -29,6 +29,7 @@ pnpm run release:check
 ## Architecture
 
 - [Frontend architecture](./docs/admin-architecture.md)
+- [Forms with TanStack Vue Form and Zod](./docs/admin-architecture.md#forms)
 - [API integration boundary](./docs/api-contracts.md)
 - [Deployment](./docs/deployment.md)
 - [PWA](./docs/pwa.md)

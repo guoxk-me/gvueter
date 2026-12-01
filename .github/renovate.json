@@ -18,13 +18,12 @@
     {
       "description": "Keep the Vue application core visible as one compatibility group.",
       "matchPackageNames": [
+        "@tanstack/vue-form",
         "@tanstack/vue-query",
         "@tanstack/vue-table",
         "@tanstack/vue-virtual",
-        "@vee-validate/zod",
         "@vueuse/core",
         "pinia",
-        "vee-validate",
         "vue",
         "vue-i18n",
         "vue-router"

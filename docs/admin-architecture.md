@@ -8,7 +8,13 @@ The startup path validates `runtime-config.json` before Vue mounts, configures a
 
 On 2026-09-23, all 65 installed UI component groups were compared file by file with the current `@shadcn/*` registry returned by shadcn-vue CLI 2.8.2. Of 430 registry source files, 340 match locally after quote, whitespace, and registry import-path differences are ignored. The other 90 have local behavior or markup differences; examples include button accessibility, chart lifecycle, toast wrapping, and calendar navigation. `chart-context.ts` is one additional local support file required by the installed chart primitive. Some upstream snippets contain bare CSS tokens where the local source has valid strings, so wholesale replacement would break type checking. No registry source was overwritten in this cleanup. Recheck each differing primitive with its consumers before adopting a future registry change.
 
-The retained frontend source has these responsibilities:
+## Forms
+
+Use `useForm` from `@tanstack/vue-form` with Zod 4. Bind a native form's submit event to `form.handleSubmit()`. For each `form.Field`, bind the input to the slot's `state.value`, `field.handleChange` and `field.handleBlur`. For a list, use a field with `mode="array"` and bind each child by its indexed field name.
+
+Use the existing `Field`, `FieldLabel`, `Input` and `FieldError` components. Connect the label to the input ID and link visible errors with `aria-describedby` and `aria-invalid`. Pass the Zod schema directly to the form validator. When it transforms input, submit the output of `schema.parse(value)` (or `parseAsync` for asynchronous schemas). The [contact form fixture](../src/__tests__/fixtures/ContactForm.vue) exercises these bindings in a mounted form.
+
+## Source layout
 
 - `src/config`: closed public runtime configuration and startup recovery.
 - `src/lib/http.ts`: API base URL, request ID, and optional credential hook.
