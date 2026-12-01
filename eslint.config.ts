@@ -3,6 +3,8 @@ import antfu from '@antfu/eslint-config'
 // AI modified: ESLint now owns both repository formatting and semantic checks.
 export default antfu(
   {
+    // AI modified: api:check owns the exact bytes of generated declarations.
+    ignores: ['contracts/gnester-lite.openapi.json', 'src/api/generated/**'],
     stylistic: {
       indent: 2,
       quotes: 'single',

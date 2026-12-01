@@ -1,8 +1,8 @@
 # Frontend architecture
 
-Status: Implemented skeleton; backend integration remains planned.
+Status: Implemented starter and optional gnester-lite contract client.
 
-The startup path validates `runtime-config.json` before Vue mounts, configures a shared Axios client, reconciles the optional PWA worker, then installs Vue Router, Pinia, Vue Query, and i18n. The only route is a public starter page. A route-access callback and optional access-token provider are the retained extension points for future authentication.
+The startup path validates `runtime-config.json` before Vue mounts, configures a shared Axios client, reconciles the optional PWA worker, then installs Vue Router, Pinia, Vue Query, and i18n. The only route is a public starter page. A route-access callback and optional session-context provider are the retained extension points for future authentication.
 
 `src/components/ui` contains official shadcn-vue primitives. The old admin composite, table framework, appearance system, and business feature modules were removed. The stylesheet keeps only the neutral variables needed by the primitives; no theme switcher or user-specific appearance state runs.
 
@@ -17,7 +17,8 @@ Use the existing `Field`, `FieldLabel`, `Input` and `FieldError` components. Con
 ## Source layout
 
 - `src/config`: closed public runtime configuration and startup recovery.
-- `src/lib/http.ts`: API base URL, request ID, and optional credential hook.
+- `src/lib/http.ts`: API base URL, request ID, session cookie and auth-context header.
+- `src/api`: generated OpenAPI types, response validation, session lookup and typed failures.
 - `src/router`: public route and optional access policy hook.
 - `src/i18n`: small starter/PWA copy.
 - `src/features/pwa`: optional install/update lifecycle and network-only API/config boundary.

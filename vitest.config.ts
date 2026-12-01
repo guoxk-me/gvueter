@@ -16,8 +16,9 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov', 'json-summary'],
-      // AI modified: coverage follows the retained configuration boundary, not deleted business pages.
-      include: ['src/config/**/*.ts'],
+      // AI modified: measure executable contract checks alongside configuration.
+      include: ['src/config/**/*.ts', 'src/lib/http.ts', 'src/api/**/*.ts'],
+      exclude: ['src/api/generated/**', '**/__tests__/**'],
     },
   },
 })

@@ -22,7 +22,7 @@
     "lint:fix": "eslint . --fix --cache",
     "lint:staged": "lint-staged",
     "format": "eslint . --fix --cache",
-    "check": "run-s type-check lint docs:check check:runtime-config check:security",
+    "check": "run-s type-check lint docs:check check:runtime-config check:security api:check",
     "check:security": "node scripts/check-sensitive-files.mjs",
     "check:pwa": "node scripts/check-pwa-artifact.mjs",
     "check:runtime-config": "node scripts/check-runtime-config.ts public/runtime-config.json",
@@ -33,7 +33,11 @@
     "audit:prod": "pnpm audit --prod --audit-level high",
     "verify": "run-s doctor:ci check test:coverage build audit:prod",
     "release:check": "node scripts/run-release-check.ts",
-    "prepare": "husky"
+    "prepare": "husky",
+    "api:sync": "node scripts/generate-api-contract.ts --sync",
+    "api:generate": "node scripts/generate-api-contract.ts",
+    "api:check": "node scripts/generate-api-contract.ts --check",
+    "test:integration:backend": "node scripts/verify-gnester-integration.ts"
   },
   "dependencies": {
     "@casl/ability": "catalog:",
