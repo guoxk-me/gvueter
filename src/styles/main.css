@@ -1,0 +1,587 @@
+/* AI modified: use local system fonts and only the stylesheet dependencies needed by this foundation. */
+
+/* AI modified: docs and test artifacts must not contribute production utility classes. */
+@import 'tailwindcss' source('../');
+@source not '../**/*.test.ts';
+@import 'tw-animate-css';
+
+/* AI modified: state variants from shadcn-vue 2.8.2 dist/tailwind.css (MIT); required by the generated Reka controls. */
+@custom-variant data-open {
+  &:where([data-state='open']),
+  &:where([data-open]:not([data-open='false'])) {
+    @slot;
+  }
+}
+
+@custom-variant data-closed {
+  &:where([data-state='closed']),
+  &:where([data-closed]:not([data-closed='false'])) {
+    @slot;
+  }
+}
+
+@custom-variant data-checked {
+  &:where([data-state='checked']),
+  &:where([data-checked]:not([data-checked='false'])) {
+    @slot;
+  }
+}
+
+@custom-variant data-unchecked {
+  &:where([data-state='unchecked']),
+  &:where([data-unchecked]:not([data-unchecked='false'])) {
+    @slot;
+  }
+}
+
+@custom-variant data-selected {
+  &:where([data-selected='true']) {
+    @slot;
+  }
+}
+
+@custom-variant data-disabled {
+  &:where([data-disabled='true']),
+  &:where([data-disabled]:not([data-disabled='false'])) {
+    @slot;
+  }
+}
+
+@custom-variant data-active {
+  &:where([data-state='active']),
+  &:where([data-active]:not([data-active='false'])) {
+    @slot;
+  }
+}
+
+@custom-variant data-horizontal {
+  &:where([data-orientation='horizontal']) {
+    @slot;
+  }
+}
+
+@custom-variant data-vertical {
+  &:where([data-orientation='vertical']) {
+    @slot;
+  }
+}
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  /* AI modified: keep root color-scheme aligned with the document meta hint for native UI and scrollbars. */
+  color-scheme: light dark;
+  &:has(> head > meta[name='color-scheme'][content='dark']) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name='color-scheme'][content='light']) {
+    color-scheme: light;
+  }
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: #8356aa;
+  --chart-2: #4a759e;
+  --chart-3: #b67a38;
+  --chart-4: #397f74;
+  --chart-5: #a95266;
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: #c39ade;
+  --chart-2: #86b3dc;
+  --chart-3: #e0b078;
+  --chart-4: #78c2ac;
+  --chart-5: #df93aa;
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    @apply font-sans;
+  }
+}
+
+/* AI modified: Soft Inset Violet tokens scope the shell and its portals without changing business fixtures. */
+.shell-theme {
+  /* AI modified: shared 16px mobile and 24px desktop gutters keep chrome and content compact and aligned. */
+  --shell-content-gutter: 16px;
+  --background: #f6f6f9;
+  --foreground: #1e1e2a;
+  --card: #ffffff;
+  --card-foreground: #1e1e2a;
+  --popover: #ffffff;
+  --popover-foreground: #1e1e2a;
+  /* AI modified: preserve violet text contrast on both solid and hovered primary actions. */
+  --primary: #624edc;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f3f7;
+  --secondary-foreground: #2a2a3c;
+  --muted: #f3f3f7;
+  --muted-foreground: #6e6e85;
+  --accent: #f3f1fb;
+  --accent-foreground: #5340c6;
+  --border: #eaeaf0;
+  --input: #eaeaf0;
+  --ring: #7c6bf0;
+  --sidebar: #f6f6f9;
+  --radius: 0.5rem;
+  --shell-shadow-card:
+    0 2px 16px -2px rgba(30, 30, 42, 0.05), 0 1px 3px -1px rgba(30, 30, 42, 0.02);
+  --shell-shadow-popover: 0 10px 28px -6px rgba(30, 30, 42, 0.12);
+  --shell-shadow-seam: 0 1px 5px rgba(30, 30, 42, 0.1);
+}
+
+.dark .shell-theme,
+.dark.shell-theme {
+  --background: #111118;
+  --foreground: #f1f1f7;
+  --card: #181822;
+  --card-foreground: #f1f1f7;
+  --popover: #1e1e2b;
+  --popover-foreground: #f1f1f7;
+  --primary: #9988f9;
+  --primary-foreground: #171329;
+  --secondary: #232332;
+  --secondary-foreground: #e4e4ef;
+  --muted: #232332;
+  --muted-foreground: #9a9ab0;
+  --accent: #282442;
+  --accent-foreground: #c5bcff;
+  --destructive: #f87171;
+  --border: #2b2b3b;
+  --input: #303042;
+  --ring: #8b7cf6;
+  --sidebar: #111118;
+  --shell-shadow-card: 0 2px 16px -2px rgba(0, 0, 0, 0.35), 0 1px 3px -1px rgba(0, 0, 0, 0.25);
+  --shell-shadow-popover: 0 12px 32px -6px rgba(0, 0, 0, 0.48);
+  --shell-shadow-seam: 0 1px 6px rgba(0, 0, 0, 0.4);
+}
+
+/* AI modified: suppress color transitions for a single paint frame during theme switches so controls never flash. */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* AI modified: scope theme View Transitions to active theme swaps and respect reduced-motion preferences. */
+:root[data-theme-transition='radial']::view-transition-old(root),
+:root[data-theme-transition='radial']::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-theme-transition='radial']::view-transition-old(root) {
+  z-index: 1;
+}
+
+:root[data-theme-transition='radial']::view-transition-new(root) {
+  z-index: 9999;
+}
+
+:root[data-theme-transition='fade']::view-transition-old(root),
+:root[data-theme-transition='fade']::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+@media (min-width: 768px) {
+  .shell-theme {
+    --shell-content-gutter: 24px;
+  }
+}
+
+/* AI modified: stable rows and mounted labels let interrupted transitions reverse from their current position. */
+.shell-frame {
+  transition: grid-template-columns 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+/* AI modified: switch to the mobile canvas immediately instead of squeezing the header during a sidebar transition. */
+@media (max-width: 767px) {
+  .shell-frame {
+    transition: none;
+  }
+}
+.shell-menu-row {
+  width: 100%;
+  height: 40px;
+  margin-block: 2px;
+  padding-inline: 11px;
+  border-width: 1px;
+  border-style: solid;
+  transition:
+    padding 220ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+#app-sidebar[data-collapsed='true'] .shell-menu-row {
+  padding-inline: 14px;
+}
+#app-sidebar[data-collapsed='true'] .shell-account-trigger {
+  padding-inline: 7px;
+}
+.shell-menu-label {
+  white-space: nowrap;
+  opacity: 1;
+  transition: opacity 100ms ease 100ms;
+}
+#app-sidebar[data-collapsed='true'] .shell-menu-label {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 60ms ease;
+}
+.shell-section {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr;
+  /* AI modified: keep section captions close to their rows, with more space between distinct groups. */
+  margin-bottom: 6px;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.2, 0, 0, 1),
+    margin 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+.shell-section--group {
+  margin-top: 20px;
+}
+.shell-section--group::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(50% - 12px);
+  width: 24px;
+  height: 1px;
+  background: var(--border);
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+#app-sidebar[data-collapsed='true'] .shell-section {
+  grid-template-rows: 0fr;
+  margin-bottom: 0;
+}
+#app-sidebar[data-collapsed='true'] .shell-section--group {
+  margin-block: 12px;
+}
+#app-sidebar[data-collapsed='true'] .shell-section--group::after {
+  opacity: 1;
+  transition-delay: 100ms;
+}
+/* AI modified: fade submenu content before clipping it, while keeping its geometry reversible. */
+.shell-submenu {
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.shell-submenu[data-open='true'] {
+  grid-template-rows: 1fr;
+}
+.shell-submenu-content {
+  opacity: 0;
+  transition: opacity 60ms ease;
+}
+.shell-submenu[data-open='true'] .shell-submenu-content {
+  opacity: 1;
+  transition: opacity 100ms ease 60ms;
+}
+#app-sidebar[data-collapsed='true'] .shell-submenu {
+  transition-duration: 220ms;
+}
+.shell-flyout-enter-active,
+.shell-flyout-leave-active {
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+}
+.shell-flyout-enter-from,
+.shell-flyout-leave-to {
+  opacity: 0;
+  transform: translateX(-4px);
+}
+.shell-flyout-leave-active {
+  pointer-events: none;
+}
+/* AI modified: 200ms makes the entry fade perceptible without movement or an exit wait. */
+.shell-page {
+  animation: shell-page-in 120ms ease-out;
+}
+@keyframes shell-page-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* AI modified: portal surfaces share quiet motion; the right-hand drawer slides rather than zooms. */
+.shell-popover[data-state='open'],
+.shell-popover[data-state='delayed-open'],
+.shell-popover[data-state='instant-open'] {
+  animation: shell-popover-in 140ms ease-out;
+}
+.shell-popover[data-state='closed'] {
+  animation: shell-popover-out 100ms ease-in;
+  pointer-events: none;
+}
+.shell-drawer[data-state='open'] {
+  animation: shell-drawer-in 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+/* AI modified: the navigation drawer enters from its own edge and gives touch links larger targets. */
+.shell-navigation {
+  --shell-drawer-offset: -100%;
+}
+.shell-navigation .shell-menu-row,
+.shell-navigation nav a {
+  min-height: 44px;
+}
+.shell-drawer[data-state='closed'] {
+  animation: shell-drawer-out 160ms ease-in;
+  pointer-events: none;
+}
+/* AI modified: size portaled preference switches and their thumbs together to preserve endpoint alignment. */
+.shell-theme .shell-preference-switch[data-size='default'] {
+  width: 44px;
+  height: 24px;
+}
+.shell-theme .shell-preference-switch [data-slot='switch-thumb'] {
+  width: 22px;
+  height: 22px;
+}
+/* AI modified: keep the underlying page recognizable while shell dialogs hold focus. */
+.shell-overlay {
+  backdrop-filter: blur(2px);
+  animation-duration: 140ms;
+}
+.shell-overlay[data-state='closed'] {
+  pointer-events: none;
+}
+@keyframes shell-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes shell-drawer-in {
+  from {
+    transform: translateX(var(--shell-drawer-offset, 100%));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+/* AI modified: distinct exit names let Reka retain portals until their exit animation finishes. */
+@keyframes shell-popover-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes shell-drawer-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(var(--shell-drawer-offset, 100%));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-page,
+  .shell-popover[data-state],
+  .shell-drawer[data-state],
+  .shell-overlay[data-state] {
+    animation: none;
+  }
+  .shell-frame,
+  .shell-submenu,
+  .shell-menu-row,
+  .shell-menu-label,
+  .shell-section,
+  .shell-section--group::after,
+  .shell-submenu-content,
+  #app-sidebar[data-collapsed] .shell-menu-row,
+  #app-sidebar[data-collapsed] .shell-menu-label,
+  #app-sidebar[data-collapsed] .shell-section--group::after,
+  #app-sidebar[data-collapsed] .shell-submenu,
+  .shell-submenu[data-open] .shell-submenu-content,
+  .shell-flyout-enter-active,
+  .shell-flyout-leave-active {
+    transition: none;
+  }
+}
+
+/* AI modified: selected accents reach both authenticated pages and teleported controls. */
+:root[data-accent='blue'] {
+  --preset-hue: 258;
+}
+:root[data-accent='emerald'] {
+  --preset-hue: 163;
+}
+:root[data-accent='violet'] {
+  --preset-hue: 296;
+}
+:root[data-accent='amber'] {
+  --preset-hue: 65;
+}
+:root[data-accent='rose'] {
+  --preset-hue: 14;
+}
+
+:root:is(
+  [data-accent='blue'],
+  [data-accent='emerald'],
+  [data-accent='violet'],
+  [data-accent='amber'],
+  [data-accent='rose']
+) {
+  --preset-primary: oklch(0.48 0.15 var(--preset-hue));
+  --preset-on-primary: oklch(0.99 0 0);
+  --preset-accent: oklch(0.96 0.025 var(--preset-hue));
+  --preset-on-accent: oklch(0.37 0.13 var(--preset-hue));
+  --preset-ring: oklch(0.57 0.15 var(--preset-hue));
+
+  &.dark {
+    --preset-primary: oklch(0.74 0.13 var(--preset-hue));
+    --preset-on-primary: oklch(0.19 0.035 var(--preset-hue));
+    --preset-accent: oklch(0.27 0.065 var(--preset-hue));
+    --preset-on-accent: oklch(0.86 0.085 var(--preset-hue));
+    --preset-ring: oklch(0.71 0.13 var(--preset-hue));
+  }
+  &,
+  & .shell-theme {
+    --primary: var(--preset-primary);
+    --primary-foreground: var(--preset-on-primary);
+    --sidebar-primary: var(--preset-primary);
+    --sidebar-primary-foreground: var(--preset-on-primary);
+    --accent: var(--preset-accent);
+    --accent-foreground: var(--preset-on-accent);
+    --ring: var(--preset-ring);
+  }
+}
+:root[data-density='compact'] .shell-theme {
+  --shell-content-gutter: 12px;
+}
+:root[data-density='compact'] [data-slot='table-cell'] {
+  padding-block: 0.3rem;
+}
+:root[data-visual-assist='grayscale'] {
+  filter: grayscale(1);
+}
+:root[data-visual-assist='color-weak'] {
+  filter: contrast(1.16) saturate(1.18);
+}
+
+@media print {
+  /* AI modified: omit the locked workspace and any content teleported outside the application. */
+  body:has([data-workspace-locked]) {
+    display: none !important;
+  }
+}

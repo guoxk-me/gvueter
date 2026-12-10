@@ -1,21 +1,16 @@
 <script setup lang="ts">
-import type { TabsContentProps } from 'reka-ui'
-import type { HTMLAttributes } from 'vue'
-import { reactiveOmit } from '@vueuse/core'
-import { TabsContent } from 'reka-ui'
-import { cn } from '@/lib/utils'
-
-const props = defineProps<TabsContentProps & { class?: HTMLAttributes['class'] }>()
-
-const delegatedProps = reactiveOmit(props, 'class')
+import type { HTMLAttributes } from 'vue';
+import { reactiveOmit } from '@vueuse/core';
+import { cn } from 'cn';
+import { TabsContent, type TabsContentProps, useForwardProps } from 'reka-ui';
+const props = defineProps<TabsContentProps & { class?: HTMLAttributes['class'] }>();
+const forwarded = useForwardProps(reactiveOmit(props, 'class'));
 </script>
-
 <template>
   <TabsContent
     data-slot="tabs-content"
-    :class="cn('flex-1 outline-none', props.class)"
-    v-bind="delegatedProps"
-  >
-    <slot />
-  </TabsContent>
+    v-bind="forwarded"
+    :class="cn('focus-visible:outline-ring', props.class)"
+    ><slot
+  /></TabsContent>
 </template>

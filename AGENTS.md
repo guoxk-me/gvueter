@@ -1,87 +1,36 @@
-<!--VITE PLUS START-->
+# AGENTS.md
 
-# Using Vite+, the Unified Toolchain for the Web
+## 组件使用
 
-This project is using Vite+, a unified toolchain built on top of Vite, Rolldown, Vitest, tsdown, Oxlint, Oxfmt, and Vite Task. Vite+ wraps runtime management, package management, and frontend tooling in a single global CLI called `vp`. Vite+ is distinct from Vite, but it invokes Vite through `vp dev` and `vp build`.
+- 所有 UI 组件统一使用 shadcn-vue 组件，不直接使用原生 HTML 元素实现组件。
+- 优先复用项目 `src/components/ui` 中已有的 shadcn-vue 组件；缺少所需组件时按项目约定引入，不用原生 HTML 控件替代。
 
-## Vite+ Workflow
+- 下拉选择统一使用 shadcn-vue `Select`（或适合搜索的 `Combobox`），不得使用 `NativeSelect` 或系统原生下拉菜单替代。验收需展开下拉面板，检查选项样式、键盘操作和移动端点击区域。
 
-`vp` is a global binary that handles the full development lifecycle. Run `vp help` to print a list of commands and `vp <command> --help` for information about a specific command.
+## 依赖管理
 
-### Start
+- 所有直接依赖（包括 `dependencies` 和 `devDependencies`）的版本统一在 `pnpm-workspace.yaml` 的默认 `catalog` 中维护。
+- `package.json` 中使用 `catalog:` 引用，不直接填写版本号、版本范围或 npm alias；npm alias 也在 catalog 中定义。
+- 新增、升级或移除依赖时，同步维护 catalog、`package.json` 和 `pnpm-lock.yaml`，通过包管理器更新锁文件，不手工修改锁文件。
+- 保持 `catalogMode: strict`，不得通过关闭严格模式绕过 catalog 管理。
 
-- create - Create a new project from a template
-- migrate - Migrate an existing project to Vite+
-- config - Configure hooks and agent integration
-- staged - Run linters on staged files
-- install (`i`) - Install dependencies
-- env - Manage Node.js versions
+## 目录与依赖方向
 
-### Develop
+- `src/components/ui/` 保存 shadcn-vue 源码，其他 `components/` 子目录提供业务无关的公共组件。跨页面的业务组件和逻辑放在 `features/<domain>/`，页面私有实现放在 `pages/<group>/<resource>/`。
+- 跨 feature 的通用能力下沉到共享层。共享层不得依赖 feature 或页面。纯函数放在 `src/utils/`，仅依赖 utils 和 types。调整目录依赖后运行 `vp run check:boundaries`。
 
-- dev - Run the development server
-- check - Run format, lint, and TypeScript type checks
-- lint - Lint code
-- fmt - Format code
-- test - Run tests
+## 数据与页面
 
-### Execute
+- API 模块的 `contracts.ts` 声明 Zod 契约与类型，`index.ts` 导出契约、HTTP 函数和查询键。页面通过 API 模块请求数据。缓存和失效操作都使用领域查询键，以 `useQueryRuntime().identity.value?.context ?? ''` 隔离身份。
+- 使用 `PageContainer` 选择 table、content 或 split 布局。从 `@/utils` 引用日期、字节、User-Agent 和首字母展示函数，保留页面需要的精度和语言。
 
-- run - Run monorepo tasks
-- exec - Execute a command from local `node_modules/.bin`
-- dlx - Execute a package binary without installing it as a dependency
-- cache - Manage the task cache
+## 弹窗与错误反馈
 
-### Build
+- 弹窗分别维护 open 状态和数据快照。保留快照直到关闭动画完成，避免在 DialogContent 或 AlertDialogContent 上通过数据的 v-if 提前卸载。
+- 异步确认使用 Button，提交期间显示加载态、禁用重复操作并拦截关闭。AlertDialogAction 会自动关闭，只用于同步确认。
+- 查询失败时显示带 `role="alert"` 的错误信息和防重点击的重试按钮。明确处理异常并区分空数据和请求失败。
 
-- build - Build for production
-- pack - Build libraries
-- preview - Preview production build
+## 国际化与验证
 
-### Manage Dependencies
-
-Vite+ automatically detects and wraps the underlying package manager such as pnpm, npm, or Yarn through the `packageManager` field in `package.json` or package manager-specific lockfiles.
-
-- add - Add packages to dependencies
-- remove (`rm`, `un`, `uninstall`) - Remove packages from dependencies
-- update (`up`) - Update packages to latest versions
-- dedupe - Deduplicate dependencies
-- outdated - Check for outdated packages
-- list (`ls`) - List installed packages
-- why (`explain`) - Show why a package is installed
-- info (`view`, `show`) - View package information from the registry
-- link (`ln`) / unlink - Manage local package links
-- pm - Forward a command to the package manager
-
-### Maintain
-
-- upgrade - Update `vp` itself to the latest version
-
-These commands map to their corresponding tools. For example, `vp dev --port 3000` runs Vite's dev server and works the same as Vite. `vp test` runs JavaScript tests through the bundled Vitest. The version of all tools can be checked using `vp --version`. This is useful when researching documentation, features, and bugs.
-
-## Common Pitfalls
-
-- **Using the package manager directly:** Do not use pnpm, npm, or Yarn directly. Vite+ can handle all package manager operations.
-- **Lint/format in this project:** Do **not** use `vp lint` (Oxlint) or `vp fmt` (Oxfmt). Use `vp run lint` / `vp run format` / `vp run check` — they run ESLint via `@antfu/eslint-config`.
-- **Running scripts:** Vite+ built-in commands (`vp dev`, `vp build`, `vp test`, etc.) always run the Vite+ built-in tool, not any `package.json` script of the same name. To run a custom script that shares a name with a built-in command, use `vp run <script>`. For example, if you have a custom `dev` script that runs multiple services concurrently, run it with `vp run dev`, not `vp dev` (which always starts Vite's dev server).
-- **Do not install Vitest or tsdown directly:** Vite+ wraps these tools. They must not be installed directly. You cannot upgrade these tools by installing their latest versions. Always use Vite+ commands.
-- **Use Vite+ wrappers for one-off binaries:** Use `vp dlx` instead of package-manager-specific `dlx`/`npx` commands.
-- **Import JavaScript modules from `vite-plus`:** Instead of importing from `vite` or `vitest`, all modules should be imported from the project's `vite-plus` dependency. For example, `import { defineConfig } from 'vite-plus';` or `import { expect, test, vi } from 'vite-plus/test';`. You must not install `vitest` to import test utilities.
-
-## CI Integration
-
-For GitHub Actions, consider using [`voidzero-dev/setup-vp`](https://github.com/voidzero-dev/setup-vp) to replace separate `actions/setup-node`, package-manager setup, cache, and install steps with a single action.
-
-```yaml
-- uses: voidzero-dev/setup-vp@v1
-  with:
-    cache: true
-- run: vp run check
-- run: vp test
-```
-
-## Review Checklist for Agents
-
-- [ ] Run `vp install` after pulling remote changes and before getting started.
-- [ ] Run `vp run check` and `vp test` to validate changes.
-<!--VITE PLUS END-->
+- 按 common、shell、pages 等已有命名空间组织文案，同时更新 zh-CN 和 en-US。递归键一致性测试会检查两种语言。
+- 运行 `vp run verify && vp run test` 和受影响的 E2E。跨仓路由变更后运行 `pnpm run check:contract -- --strict` 对照最新的后端快照。

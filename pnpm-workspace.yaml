@@ -1,81 +1,87 @@
-shellEmulator: true
-
-overrides:
-  '@vue/compat': beta
-  '@vue/compiler-core': beta
-  '@vue/compiler-dom': beta
-  '@vue/compiler-sfc': beta
-  '@vue/compiler-ssr': beta
-  '@vue/compiler-vapor': beta
-  '@vue/reactivity': beta
-  '@vue/runtime-core': beta
-  '@vue/runtime-dom': beta
-  '@vue/runtime-vapor': beta
-  '@vue/server-renderer': beta
-  '@vue/shared': beta
-  # AI modified: resolve@1.22.12 ships .claude files that break installs in this environment.
-  resolve: 1.22.11
-  vite: 'catalog:'
-  vitest: 'catalog:'
-
-  vue: beta
+# AI modified: centralize direct dependency versions and enforce catalog use on add.
+catalogMode: strict
 catalog:
-  '@antfu/eslint-config': ^9.1.0
-  '@casl/ability': ^6.8.1
-  '@casl/vue': ^2.2.6
-  '@fontsource/inter': ^5.2.8
-  '@playwright/test': ^1.61.1
-  '@tailwindcss/vite': ^4.3.2
-  '@tanstack/vue-query': ^5.101.2
-  '@tanstack/vue-table': ^8.21.3
-  '@tanstack/vue-virtual': ^3.13.31
-  '@tsconfig/node24': ^24.0.4
-  '@types/jsdom': ^28.0.3
-  '@types/node': ^24.13.3
-  '@unovis/ts': ^1.6.7
-  '@unovis/vue': ^1.6.7
-  '@vee-validate/zod': ^4.15.1
-  '@vitejs/plugin-vue': ^6.0.7
-  '@vitejs/plugin-vue-jsx': ^5.1.6
-  '@vue/test-utils': ^2.4.11
-  '@vue/tsconfig': ^0.9.1
-  '@vueup/vue-quill': ^1.5.5
-  '@vueuse/core': ^14.3.0
-  '@vueuse/motion': ^3.0.3
-  axios: ^1.18.1
-  class-variance-authority: ^0.7.1
-  clsx: ^2.1.1
-  dayjs: ^1.11.21
-  eslint: ^10.6.0
-  jiti: ^2.7.0
-  jsdom: ^29.1.1
-  lucide-vue-next: ^1.0.0
-  msw: ^2.15.0
-  npm-run-all2: ^8.0.4
-  nprogress: ^0.2.0
-  pinia: ^3.0.4
-  pinia-plugin-persistedstate: ^4.7.1
-  reka-ui: ^2.10.1
-  tailwind-merge: ^3.6.0
-  tailwindcss: ^4.3.2
-  tw-animate-css: ^1.4.0
-  typescript: ~6.0.3
-  vee-validate: ^4.15.1
-  vite: npm:@voidzero-dev/vite-plus-core@latest
-  vite-plugin-vue-devtools: ^8.1.5
-  vite-plus: latest
-  vitest: npm:@voidzero-dev/vite-plus-test@latest
-  vue: ^3.5.39
-  vue-i18n: 11.4.6
-  vue-router: ^5.1.0
-  vue-sonner: ^2.0.9
-  vue-tsc: ^3.3.7
-  zod: 3.25.76
+  'husky': 9.1.7
+  '@casl/ability': '7.1.3'
+  '@internationalized/date': '3.12.4'
+  '@tanstack/vue-form': '1.33.5'
+  '@tanstack/vue-query': '5.104.3'
+  '@tanstack/vue-table': '9.3.1'
+  '@tanstack/vue-virtual': '3.13.45'
+  '@tiptap/extension-placeholder': '3.35.1'
+  '@tiptap/pm': '3.35.1'
+  '@tiptap/starter-kit': '3.35.1'
+  '@tiptap/vue-3': '3.35.1'
+  'zod': '4.6.7'
+  'axios': '1.20.0'
+  'vue-sonner': '2.0.9'
+  'msw': '3.0.3'
+  '@lucide/vue': '^1.57.0'
+  '@playwright/test': '^1.64.0'
+  '@tailwindcss/vite': '^4.3.3'
+  '@types/node': '^24.13.3'
+  '@vitejs/plugin-vue': '^6.0.8'
+  '@vue/test-utils': '^2.5.1'
+  '@vue/tsconfig': '^0.9.1'
+  'class-variance-authority': '^0.7.1'
+  'cn': '^0.4.0'
+  'dependency-cruiser': '^18.6.0'
+  'happy-dom': '^21.0.1'
+  'reka-ui': '^2.11.0'
+  'tailwindcss': '^4.3.3'
+  'tw-animate-css': '^1.4.0'
+  'typescript': '~6.0.2'
+  'vite': 'npm:@voidzero-dev/vite-plus-core@1.2.0'
+  'vite-plus': '1.2.0'
+  'vue': '^3.5.42'
+  'vue-tsc': '^3.3.11'
+  '@vueuse/core': ^15.0.0
+  'vue-i18n': '^11.4.23'
+  'vue-router': '^4.6.4'
+  'js-sha256': '0.11.1'
+  '@unovis/ts': ^1.8.1
+  '@unovis/vue': ^1.8.1
+  'read-excel-file': ^9.3.20
+  'write-excel-file': ^4.1.1
+overrides:
+  vite@*: 'catalog:'
 peerDependencyRules:
   allowAny:
-    - vue
     - vite
-    - vitest
   allowedVersions:
     vite: '*'
-    vitest: '*'
+minimumReleaseAgeExclude:
+  - '@tanstack/query-core@5.104.3'
+  - '@tanstack/vue-query@5.104.3'
+  - '@tiptap/core@3.35.1'
+  - '@tiptap/extension-blockquote@3.35.1'
+  - '@tiptap/extension-bold@3.35.1'
+  - '@tiptap/extension-bubble-menu@3.35.1'
+  - '@tiptap/extension-bullet-list@3.35.1'
+  - '@tiptap/extension-code-block@3.35.1'
+  - '@tiptap/extension-code@3.35.1'
+  - '@tiptap/extension-document@3.35.1'
+  - '@tiptap/extension-dropcursor@3.35.1'
+  - '@tiptap/extension-floating-menu@3.35.1'
+  - '@tiptap/extension-gapcursor@3.35.1'
+  - '@tiptap/extension-hard-break@3.35.1'
+  - '@tiptap/extension-heading@3.35.1'
+  - '@tiptap/extension-horizontal-rule@3.35.1'
+  - '@tiptap/extension-italic@3.35.1'
+  - '@tiptap/extension-link@3.35.1'
+  - '@tiptap/extension-list-item@3.35.1'
+  - '@tiptap/extension-list-keymap@3.35.1'
+  - '@tiptap/extension-list@3.35.1'
+  - '@tiptap/extension-ordered-list@3.35.1'
+  - '@tiptap/extension-paragraph@3.35.1'
+  - '@tiptap/extension-placeholder@3.35.1'
+  - '@tiptap/extension-strike@3.35.1'
+  - '@tiptap/extension-text@3.35.1'
+  - '@tiptap/extension-underline@3.35.1'
+  - '@tiptap/extensions@3.35.1'
+  - '@tiptap/pm@3.35.1'
+  - '@tiptap/starter-kit@3.35.1'
+  - '@tiptap/vue-3@3.35.1'
+# AI modified: vue-demi must select the installed Vue 3 adapter after installation.
+allowBuilds:
+  vue-demi@0.14.10: true

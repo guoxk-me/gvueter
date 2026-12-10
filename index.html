@@ -1,10 +1,93 @@
 <!doctype html>
-<html lang="">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" href="/favicon.ico" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (function () {
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        var root = document.documentElement;
+        root.dataset.accent = 'neutral';
+        root.dataset.density = 'comfortable';
+        root.dataset.visualAssist = 'none';
+        var mode = 'system';
+        var locale = '';
+        try {
+          var raw = localStorage.getItem('gvueter.display-preferences.v1');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              // Restore appearance before the stylesheet is painted.
+              if (['neutral', 'blue', 'emerald', 'violet', 'amber', 'rose'].includes(parsed.accent))
+                root.dataset.accent = parsed.accent;
+              if (parsed.density === 'compact') root.dataset.density = parsed.density;
+              if (['grayscale', 'color-weak'].includes(parsed.visualAssist))
+                root.dataset.visualAssist = parsed.visualAssist;
+              if (
+                parsed.colorMode === 'light' ||
+                parsed.colorMode === 'dark' ||
+                parsed.colorMode === 'system'
+              ) {
+                mode = parsed.colorMode;
+              }
+              if (parsed.locale === 'zh-CN' || parsed.locale === 'en-US') {
+                locale = parsed.locale;
+              }
+            }
+          }
+        } catch (e) {}
+        if (meta) {
+          meta.setAttribute('content', mode === 'system' ? 'light dark' : mode);
+        }
+        var prefersDark =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var isDark = mode === 'dark' || (mode === 'system' && prefersDark);
+        document.documentElement.classList.toggle('dark', isDark);
+        if (!locale && typeof navigator !== 'undefined') {
+          var langs =
+            navigator.languages && navigator.languages.length
+              ? navigator.languages
+              : navigator.language
+                ? [navigator.language]
+                : [];
+          for (var i = 0; i < langs.length; i++) {
+            var tag = String(langs[i]).toLowerCase();
+            if (tag === 'zh' || tag.indexOf('zh-') === 0) {
+              locale = 'zh-CN';
+              break;
+            }
+            if (tag === 'en' || tag.indexOf('en-') === 0) {
+              locale = 'en-US';
+              break;
+            }
+          }
+        }
+        document.documentElement.lang = locale || 'zh-CN';
+      })();
+    </script>
+    <!-- AI modified: reuse the approved workspace mark for browser and sidebar branding. -->
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vite App</title>
+    <meta
+      name="description"
+      content="Vue 3 admin template with a paired NestJS API, scoped permissions and a standalone mock demo."
+    />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Gvueter · Vue 3 Admin Template" />
+    <meta
+      property="og:description"
+      content="Explore a Vue and NestJS administration workspace with shadcn-vue, TanStack and scoped role permissions."
+    />
+    <meta property="og:url" content="https://gvueter-mock.vercel.app/" />
+    <meta
+      property="og:image"
+      content="https://raw.githubusercontent.com/guoxk-me/gvueter/main/docs/assets/preview-dashboard-light.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>Gvueter</title>
   </head>
   <body>
     <div id="app"></div>
