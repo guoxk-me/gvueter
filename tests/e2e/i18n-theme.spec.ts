@@ -56,13 +56,19 @@ test('standalone login switchers directly toggle language and dark mode into aut
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
 
-  const themeButton = loginForm.getByRole('button', { name: 'Switch to dark mode', exact: true });
+  const themeButton = loginForm.getByRole('button', { name: 'Switch to light mode', exact: true });
   await page.keyboard.press('Tab');
   await expect(themeButton).toBeFocused();
-  await expect(page.getByRole('tooltip', { name: 'Switch to dark mode' })).toBeVisible();
+  await expect(page.getByRole('tooltip', { name: 'Switch to light mode' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await expect(themeButton).toHaveAttribute('data-color-mode', 'system');
   await themeButton.press('Enter');
+  await loginForm.getByRole('button', { name: 'Switch to dark mode', exact: true }).press('Enter');
+  await expect(loginForm.getByRole('button', { name: 'Switch to system mode' })).toHaveAttribute(
+    'data-color-mode',
+    'dark',
+  );
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
   await expect(loginForm.getByRole('alert')).toHaveCount(0);
@@ -140,8 +146,10 @@ test('header direct toggles and drawer controls update shell, search, tables and
   await page.setViewportSize({ width: 320, height: 640 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
-  // Tapping color mode toggle on mobile directly returns to dark (matching OS dark -> system)
+  // Explicit dark and system dark have the same appearance but distinct preferences.
   await page.getByRole('button', { name: '切换到深色模式', exact: true }).click();
+  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
+  await page.getByRole('button', { name: '切换到跟随系统', exact: true }).click();
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light dark');
 });
@@ -156,10 +164,21 @@ test('syncs locale and color mode across tabs and resets defaults cleanly withou
   await expect(peer.getByRole('heading', { name: '首页', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: '切换为 English', exact: true }).click();
+  await page.getByRole('button', { name: 'Switch to light mode', exact: true }).click();
   await page.getByRole('button', { name: 'Switch to dark mode', exact: true }).click();
 
   await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
   await expect(peer.locator('html')).toHaveClass(/\bdark\b/);
+
+  await page.getByRole('button', { name: 'Switch to system mode', exact: true }).click();
+  await expect(peer.getByRole('button', { name: 'Switch to light mode' })).toHaveAttribute(
+    'data-color-mode',
+    'system',
+  );
+  await peer.emulateMedia({ colorScheme: 'dark' });
+  await expect(peer.locator('html')).toHaveClass(/\bdark\b/);
+  await peer.emulateMedia({ colorScheme: 'light' });
+  await expect(peer.locator('html')).not.toHaveClass(/\bdark\b/);
 
   // Reset defaults clears storage key and restores both windows without signing out
   await page.getByRole('button', { name: 'Display preferences', exact: true }).click();

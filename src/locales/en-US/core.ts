@@ -93,6 +93,7 @@ export default {
       buttonLabel: 'Switch color mode',
       switchToDark: 'Switch to dark mode',
       switchToLight: 'Switch to light mode',
+      switchToSystem: 'Switch to system mode',
       light: 'Light',
       dark: 'Dark',
       system: 'System',

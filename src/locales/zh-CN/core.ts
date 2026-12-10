@@ -88,6 +88,7 @@ export default {
       buttonLabel: '切换主题模式',
       switchToDark: '切换到深色模式',
       switchToLight: '切换到浅色模式',
+      switchToSystem: '切换到跟随系统',
       light: '浅色',
       dark: '深色',
       system: '跟随系统',

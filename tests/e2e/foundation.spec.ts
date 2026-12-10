@@ -873,7 +873,7 @@ test('header hints and fullscreen state follow pointer, keyboard and browser act
 }) => {
   await page.goto('/');
   const locale = page.getByRole('button', { name: '切换为 English', exact: true });
-  const colorMode = page.getByRole('button', { name: '切换到深色模式', exact: true });
+  const colorMode = page.getByRole('button', { name: '切换到浅色模式', exact: true });
   const fullscreen = page.getByRole('button', { name: '全屏显示', exact: true });
   const settings = page.getByRole('button', { name: '显示偏好', exact: true });
   await fullscreen.hover();
@@ -890,10 +890,10 @@ test('header hints and fullscreen state follow pointer, keyboard and browser act
   await page.keyboard.press('Tab');
   await expect(colorMode).toBeFocused();
   await expect(page.getByRole('tooltip', { name: '切换为 English', exact: true })).toBeHidden();
-  await expect(page.getByRole('tooltip', { name: '切换到深色模式', exact: true })).toBeVisible();
+  await expect(page.getByRole('tooltip', { name: '切换到浅色模式', exact: true })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(fullscreen).toBeFocused();
-  await expect(page.getByRole('tooltip', { name: '切换到深色模式', exact: true })).toBeHidden();
+  await expect(page.getByRole('tooltip', { name: '切换到浅色模式', exact: true })).toBeHidden();
   await expect(page.getByRole('tooltip', { name: '全屏显示', exact: true })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(settings).toBeFocused();
