@@ -250,7 +250,7 @@ export default {
       mustChangePassword: '待改密',
       search: {
         keyword: '关键词',
-        keywordPlaceholder: '搜索用户名、姓名或邮箱',
+        keywordPlaceholder: '用户名、姓名或邮箱',
         role: '角色',
         rolePlaceholder: '全部角色',
         department: '部门',
