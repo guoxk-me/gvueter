@@ -80,13 +80,16 @@ jobs:
       - name: Install the frontend
         working-directory: gvueter
         run: pnpm install --frozen-lockfile
+      - name: Install Chromium for generated pages and full-stack smoke
+        working-directory: gvueter
+        run: pnpm exec playwright install --with-deps chromium
       - name: Project initialization, module scaffold and demo cleanup
         env:
           SCAFFOLD_TEST_POSTGRES: '1'
+          SCAFFOLD_TEST_BROWSER: '1'
         working-directory: gvueter
         run: pnpm exec node --test scripts/init-project.test.mjs scripts/scaffold.test.mjs
       - name: Full-stack browser smoke
         working-directory: gvueter
         run: |
-          pnpm exec playwright install --with-deps chromium
           pnpm run test:e2e:fullstack

@@ -11,6 +11,7 @@ interface TableRequestSource<T, S extends object, C> {
   queryContext?: C;
   pageSize: number;
   queryEnabled: boolean;
+  selectAcrossPages?: boolean;
 }
 // AI modified: URL state, observer identity and command completion follow the same request.
 export function useTableRequest<T extends object, S extends object, C>(
@@ -53,7 +54,13 @@ export function useTableRequest<T extends object, S extends object, C>(
   );
   const enabled = computed(() => canRead.value && isVisible.value);
   const resource = useQuery(
-    computed(() => ({ ...options.value, enabled: enabled.value, placeholderData: undefined })),
+    computed(() => ({
+      ...options.value,
+      // AI modified: re-check eligibility on page return even while a cached page is still fresh.
+      ...(props.selectAcrossPages ? { staleTime: 0 } : {}),
+      enabled: enabled.value,
+      placeholderData: undefined,
+    })),
     runtime.client,
   );
   const records = computed(() => (canRead.value ? (resource.data.value?.records ?? []) : []));
@@ -74,15 +81,8 @@ export function useTableRequest<T extends object, S extends object, C>(
     await nextTick();
     if (!isAlive() || !enabled.value) return { status: 'not-executed' };
     if (run !== currentCommand()) return { status: 'superseded' };
-    // AI modified: join the observer's new-key request instead of issuing a second fast request.
-    if (force) await resource.refetch({ cancelRefetch: false });
-    else if (resource.isFetching.value) {
-      try {
-        await runtime.client.fetchQuery(options.value);
-      } catch {
-        /* QueryCache owns final feedback. */
-      }
-    }
+    // AI modified: join the active observer even when its cached data would satisfy fetchQuery.
+    if (force || resource.isFetching.value) await resource.refetch({ cancelRefetch: false });
     if (!isAlive() || !enabled.value) return { status: 'not-executed' };
     if (run !== currentCommand()) return { status: 'superseded' };
     return { status: resource.isError.value ? 'failed' : 'success' };

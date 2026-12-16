@@ -228,6 +228,15 @@ test('complex forms page exercises upload, field-array add/validate/reorder, and
   expect(parsed.contacts[0]?.quota).toBe(31);
   expect(parsed.attachments.map((file) => file.name)).toEqual(['architecture-v2.pdf', 'scope.txt']);
   expect(parsed.content).toContain('SchemaForm');
+  // AI modified: a second save must not mutate the snapshot already submitted.
+  const history = page.getByRole('region', { name: '版本对比' });
+  await expect(history.getByText('陈晨', { exact: false })).toBeVisible();
+  await page.getByLabel('方案标题').first().fill('第二版升级方案');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(history.locator('ins')).toContainText('第二版升级方案');
+  await expect(history.getByText('陈晨', { exact: false })).toHaveCount(0);
+  await history.getByRole('button', { name: '初始方案' }).click();
+  await expect(history.getByText('陈晨', { exact: false })).toBeVisible();
 });
 
 test('booking wizard validates each step and preserves the selected path and seconds on return', async ({
@@ -276,4 +285,32 @@ test('booking wizard validates each step and preserves the selected path and sec
   await wizard.getByRole('button', { name: '确认预约' }).click();
   await expect(wizard.getByRole('status')).toContainText('周例会');
   await expect(wizard.getByRole('button', { name: '确认预约' })).toHaveCount(0);
+});
+
+test('local form draft restores only allowed fields and keeps passwords private', async ({
+  page,
+}) => {
+  const name = page.getByLabel('用户名', { exact: true });
+  const password = page.getByLabel('新密码', { exact: true });
+  await name.fill('sample_draft');
+  await password.fill('never-store-this');
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.entries(localStorage)
+          .filter(([key]) => key.startsWith('gvueter:draft:'))
+          .map(([, draft]) => draft)
+          .join(),
+      ),
+    )
+    .toContain('sample_draft');
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('never-store-this');
+  await page.reload();
+  await page.getByRole('button', { name: '恢复草稿' }).click();
+  await expect(name).toHaveValue('sample_draft');
+  await expect(password).toHaveValue('');
+  await page.reload();
+  await page.getByRole('button', { name: '删除草稿' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: '恢复草稿' })).toHaveCount(0);
 });

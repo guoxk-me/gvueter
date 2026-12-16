@@ -1,3 +1,5 @@
+export type { LocalFormDraft } from './use-local-form-draft';
+export { default as FormWizard } from './FormWizard.vue';
 export { default as SchemaForm } from './SchemaForm.vue';
 export { default as FormDialog } from './FormDialog.vue';
 export { default as FormDrawer } from './FormDrawer.vue';

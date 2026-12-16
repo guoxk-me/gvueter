@@ -68,13 +68,33 @@ function projectStatuses(accountId: string): Record<string, boolean> {
   );
 }
 
+// AI modified: demo edits use the same account and session scope as imported projects.
+function projectOwners(accountId: string) {
+  const owners: unknown = JSON.parse(sessionStorage.getItem('gvueter:owners:' + accountId) ?? '{}');
+  return Object.fromEntries(
+    Object.entries(owners ?? {}).filter(
+      (pair): pair is [string, string] => typeof pair[1] === 'string',
+    ),
+  );
+}
+function availableProjects(accountId: string) {
+  const removed = new Set(removedProjectIds(accountId));
+  return [...importedProjects(accountId), ...projects.filter((row) => !removed.has(row.id))];
+}
+export function changeOwner(accountId: string, id: string, owner: string, original: string) {
+  const owners = projectOwners(accountId);
+  const project = availableProjects(accountId).find((row) => row.id === id);
+  if (!project || (owners[id] ?? project.owner) !== original) throw new Error(t('form.conflict'));
+  sessionStorage.setItem('gvueter:owners:' + accountId, JSON.stringify({ ...owners, [id]: owner }));
+}
+
 export function setProjectActivity(
   accountId: string,
   ids: readonly (string | number)[],
   isActive: boolean,
 ) {
   const statuses = projectStatuses(accountId);
-  const available = [...projects, ...importedProjects(accountId)];
+  const available = availableProjects(accountId);
   for (const id of ids) {
     if (typeof id !== 'string' || !available.some((project) => project.id === id))
       throw new Error(t('pages.tables.basic.listChangedReselect'));
@@ -98,6 +118,9 @@ export function removeProject(accountId: string, id: string) {
   const removed = new Set(removedProjectIds(accountId));
   const imported = importedProjects(accountId).filter((project) => project.id !== id);
   const statuses = projectStatuses(accountId);
+  const owners = projectOwners(accountId);
+  delete owners[id];
+  sessionStorage.setItem('gvueter:owners:' + accountId, JSON.stringify(owners));
   delete statuses[id];
   sessionStorage.setItem('gvueter:project-imports:' + accountId, JSON.stringify(imported));
   sessionStorage.setItem('gvueter:project-statuses:' + accountId, JSON.stringify(statuses));
@@ -115,12 +138,13 @@ export function projectQuery(
       signal.throwIfAborted();
       const keyword = request.search.keyword.trim().toLocaleLowerCase();
       const statuses = projectStatuses(accountId);
-      const removed = new Set(removedProjectIds(accountId));
-      const matches = [
-        ...importedProjects(accountId),
-        ...projects.filter((project) => !removed.has(project.id)),
-      ]
-        .map((project) => ({ ...project, isActive: statuses[project.id] ?? project.isActive }))
+      const owners = projectOwners(accountId);
+      const matches = availableProjects(accountId)
+        .map((project) => ({
+          ...project,
+          owner: owners[project.id] ?? project.owner,
+          isActive: statuses[project.id] ?? project.isActive,
+        }))
         .filter(
           (project) =>
             (!request.search.activeOnly || project.isActive) &&

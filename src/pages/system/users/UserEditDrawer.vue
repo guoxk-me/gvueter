@@ -181,6 +181,7 @@ async function submitUserForm(values: UserFormValues, context: EditorContext) {
         : t('pages.system.users.drawer.createDescription')
     "
     :fields="formFields"
+    check-for-changes
     :load="loadUserForm"
     :submit="submitUserForm"
     @saved="({ context }) => emit('saved', context.mode === 'create')"

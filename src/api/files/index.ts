@@ -1,6 +1,8 @@
 import { deleteResultSchema } from '../shared/results';
 import { apiClient } from '../client';
 import {
+  storageSummarySchema,
+  referencesSchema,
   storedFileListSchema,
   storedFileSchema,
   type StoredFile,
@@ -17,6 +19,9 @@ export async function listStoredFiles(
   return apiClient.get('/files', {
     schema: storedFileListSchema,
     params: {
+      id: query.id,
+      kind: query.kind || undefined,
+      usage: query.usage || undefined,
       keyword: query.keyword?.trim() || undefined,
       category: query.category || undefined,
       mimePrefix: query.mimePrefix || undefined,
@@ -71,6 +76,16 @@ export async function deleteStoredFile(id: string): Promise<{ deleted: boolean }
   });
 }
 
+// AI modified: summary and reference reads share the scoped file cache.
+export function storageSummary(signal: AbortSignal) {
+  return apiClient.get('/files/summary', { schema: storageSummarySchema, signal });
+}
+export function fileReferences(id: string, signal: AbortSignal) {
+  return apiClient.get(`/files/${encodeURIComponent(id)}/references`, {
+    schema: referencesSchema,
+    signal,
+  });
+}
 export const filesQueryKeys = {
   list: (context: string | undefined) => [context ?? '', 'system-files'] as const,
 };

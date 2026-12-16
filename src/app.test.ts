@@ -10,6 +10,7 @@ import { pageRoutes, type ShellPage } from './router/page-meta';
 import { createAppRouter } from './router';
 import App from './App.vue';
 import { apiClient } from './api/client';
+import * as files from './api/files';
 import * as notifications from './api/notifications';
 import { createSession, sessionKey } from './auth/session';
 import { createQueryRuntime, queryRuntimeKey } from './query/runtime';
@@ -33,6 +34,8 @@ beforeEach(() => {
       deviceDistribution: [],
       actionBreakdown: [],
     },
+    '/auth/activity': { records: [], total: 0 },
+    '/files/summary': { total: 0, unused: 0, bytes: 0 },
     '/sessions': { records: [], total: 0 },
     '/auth/sessions': { records: [], total: 0 },
     '/users': { records: [], total: 0 },
@@ -128,6 +131,28 @@ async function openApp(path = '/') {
   }
   return { wrapper, router, session, runtime, revokePagePermissions };
 }
+// AI modified: a failed resource card must not affect other cards or survive permission loss.
+test('home retries only the failed resource query and removes the widget on downgrade', async () => {
+  const read = vi.spyOn(files, 'storageSummary').mockRejectedValue(Error('offline'));
+  try {
+    const { wrapper, revokePagePermissions } = await openApp();
+    const card = () => wrapper.get('section[aria-label="资源用量"]');
+    await vi.waitFor(() => expect(card().find('[role=alert]').exists()).toBe(true), {
+      timeout: 4500,
+    });
+    expect(wrapper.find('section[aria-label="最近操作"]').exists()).toBe(true);
+    read.mockResolvedValue({ total: 8, bytes: 1024, unused: 7 });
+    await card().get('[role=alert] button').trigger('click');
+    await vi.waitFor(() => expect(card().text()).toContain('8'));
+    const calls = read.mock.calls.length;
+    await revokePagePermissions();
+    await flushPromises();
+    expect(wrapper.find('section[aria-label="资源用量"]').exists()).toBe(false);
+    expect(read.mock.calls).toHaveLength(calls);
+  } finally {
+    read.mockRestore();
+  }
+});
 test('the visible dashboard refreshes unread notices on fallback polls even when their count stays level', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
   const notice = {

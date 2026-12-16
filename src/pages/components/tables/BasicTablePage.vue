@@ -2,9 +2,14 @@
 import { projectColumns, projectImportSchema } from './project-import';
 import Can from '@/features/auth/Can.vue';
 import { useSession } from '@/auth/session';
-import { computed } from 'vue';
+import { computed, shallowRef } from 'vue';
+import { z } from 'zod';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { PageContainer } from '@/components/layout';
 import {
+  TableInlineEdit,
   TableImportDialog,
   TableRowActions,
   DataTable,
@@ -13,9 +18,11 @@ import {
   type TableRequest,
 } from '@/components/table';
 import type { FormField } from '@/components/form';
+import { ApiError } from '@/http';
 import { useQueryRuntime } from '@/query/runtime';
 import { useAppI18n } from '@/locales';
 import {
+  changeOwner,
   removeProject,
   importProjects,
   projectQuery,
@@ -27,6 +34,15 @@ import {
 const { t } = useAppI18n();
 const session = useSession();
 const runtime = useQueryRuntime();
+const acrossPages = shallowRef(false);
+const presetSchema = z.object({ keyword: z.string().max(200), activeOnly: z.boolean() });
+async function saveOwner(id: string, owner: string, original: string) {
+  const identity = runtime.identity.value;
+  if (!identity || !session.can({ action: 'update', subject: 'Components' }))
+    throw new Error(t('pages.tables.basic.accountUnavailable'));
+  changeOwner(identity.accountId, id, owner, original);
+  await runtime.client.invalidateQueries({ queryKey: [identity.context, 'project-table'] });
+}
 const fields = computed(
   () =>
     [
@@ -49,7 +65,7 @@ const columns = computed<readonly DataTableColumn<ProjectRecord>[]>(() => [
     width: 240,
     exportValue: (row) => `${row.name}（${row.id}）`,
   },
-  { id: 'owner', title: t('pages.tables.basic.columns.owner'), field: 'owner', width: 125 },
+  { id: 'owner', title: t('pages.tables.basic.columns.owner'), field: 'owner', width: 195 },
   {
     id: 'department',
     title: t('pages.tables.basic.columns.department'),
@@ -85,10 +101,26 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
     id: isActive ? 'activate' : 'archive',
     label: isActive ? t('pages.tables.basic.actionRestore') : t('pages.tables.basic.actionArchive'),
     eligible: (project) => project.isActive !== isActive,
+    // AI modified: local status writes are synchronous and setting the same state is idempotent.
+    async verify() {
+      const identity = runtime.identity.value;
+      if (!identity) return false;
+      await runtime.client.invalidateQueries({ queryKey: [identity.context, 'project-table'] });
+      return true;
+    },
     async execute(ids) {
       const identity = runtime.identity.value;
       if (!identity) throw new Error(t('pages.tables.basic.accountUnavailable'));
-      setProjectActivity(identity.accountId, ids, isActive);
+      // AI modified: a rejected synchronous storage write never reached the status store.
+      try {
+        setProjectActivity(identity.accountId, ids, isActive);
+      } catch (cause) {
+        throw new ApiError({
+          kind: 'not-executed',
+          message: cause instanceof Error ? cause.message : t('table.batch.actionFailed'),
+          cause,
+        });
+      }
       await runtime.client.invalidateQueries({ queryKey: [identity.context, 'project-table'] });
     },
   })),
@@ -107,6 +139,8 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
       :columns="columns"
       :search-fields="fields"
       search-summary
+      :preset-schema="presetSchema"
+      :select-across-pages="acrossPages"
       :search-defaults="defaults"
       :batch-actions="session.can({ action: 'update', subject: 'Components' }) ? batchActions : []"
       selectable
@@ -117,7 +151,7 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
     >
       <template #toolbar>
         <div class="min-w-0 flex-1 max-md:basis-full">
-          <div class="flex min-h-11 items-center gap-2 md:min-h-8 md:gap-3">
+          <div class="flex flex-wrap min-h-11 items-center gap-2 md:min-h-8 md:gap-3">
             <Can :permission="{ action: 'create', subject: 'Components' }"
               ><TableImportDialog
                 :columns="projectColumns"
@@ -137,13 +171,55 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
                 "
             /></Can>
             <h2 class="shrink-0 text-sm font-semibold">{{ t('pages.tables.basic.heading') }}</h2>
+            <Label class="inline-flex items-center gap-1.5 text-xs"
+              ><Switch v-model="acrossPages" :aria-label="t('table.advanced.across')" />{{
+                t('table.advanced.across')
+              }}</Label
+            >
           </div>
         </div>
       </template>
-      <template #cell-name="{ row }">
+      <template #cell-owner="{ row }">
+        <TableInlineEdit
+          :key="runtime.identity.value?.context + row.id"
+          :draft-key="'owner:' + row.id"
+          :text="row.owner"
+          :label="t('pages.tables.basic.columns.owner') + ' ' + row.id"
+          :max-length="40"
+          :disabled="!session.can({ action: 'update', subject: 'Components' })"
+          :save="(owner, original) => saveOwner(row.id, owner, original)"
+        />
+      </template>
+      <template #record-detail="{ row }">
+        <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm wrap-anywhere">
+          <dt>{{ t('pages.tables.basic.columns.name') }}</dt>
+          <dd>{{ row.name }} · {{ row.id }}</dd>
+          <dt>{{ t('pages.tables.basic.columns.owner') }}</dt>
+          <dd>{{ row.owner }}</dd>
+          <dt>{{ t('pages.tables.basic.columns.department') }}</dt>
+          <dd>{{ row.department }}</dd>
+          <dt>{{ t('pages.tables.basic.columns.status') }}</dt>
+          <dd>
+            {{
+              row.isActive
+                ? t('pages.tables.basic.statusActive')
+                : t('pages.tables.basic.statusArchived')
+            }}
+          </dd>
+          <dt>{{ t('pages.tables.basic.columns.updatedAt') }}</dt>
+          <dd>{{ row.updatedAt }}</dd>
+        </dl>
+      </template>
+      <template #cell-name="{ row, openRecord }">
         <div class="flex items-center justify-between gap-1">
           <div class="min-w-0 break-words">
-            <p class="font-medium text-foreground">{{ row.name }}</p>
+            <Button
+              type="button"
+              variant="link"
+              class="h-auto max-w-full p-0 text-left whitespace-normal"
+              @click.stop="openRecord"
+              >{{ row.name }}</Button
+            >
             <p class="mt-0.5 font-mono text-xs text-muted-foreground">{{ row.id }}</p>
           </div>
           <Can

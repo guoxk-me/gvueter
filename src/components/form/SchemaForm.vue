@@ -15,7 +15,7 @@ import { FieldGroup, Field, FieldLabel, FieldDescription } from '@/components/ui
 import { Button } from '@/components/ui/button';
 import { useForm } from '@tanstack/vue-form';
 import SchemaFormSection from './SchemaFormSection.vue';
-import { useUnsavedGuard } from '@/composables/use-tab-lifecycle';
+import { useTabActive, useUnsavedGuard } from '@/composables/use-tab-lifecycle';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { useAppI18n } from '@/locales';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
@@ -37,6 +37,7 @@ import SchemaFieldControl, {
   type FieldControlContext,
   type RuntimeFormField,
 } from './SchemaFieldControl.vue';
+import { useLocalFormDraft, type LocalFormDraft } from './use-local-form-draft';
 import { useSchemaFormFields } from './use-schema-form-fields';
 import { useSchemaFormSubmit } from './use-schema-form-submit';
 import {
@@ -52,6 +53,9 @@ import {
 const props = withDefaults(
   defineProps<{
     initialValues: T;
+    draft?: LocalFormDraft<T>;
+    displayFields?: readonly FieldPath<T>[];
+    validateAllSteps?: boolean;
     fields: F;
     submit?: (values: SubmitValues<T, F>) => R | Promise<R>;
     active?: boolean;
@@ -59,6 +63,7 @@ const props = withDefaults(
     protectReset?: boolean;
     protectNavigation?: boolean;
     submitLabel?: string;
+    saveShortcut?: boolean;
     collapsedCount?: number;
     defaultClearable?: boolean;
     columns?: FormColumns;
@@ -159,6 +164,7 @@ async function reset(): Promise<GuardOutcome> {
   if (props.protectReset && isDirty.value && !(await confirmation.value?.ask()))
     return { status: 'cancelled' };
   if (!alive || !props.active || isSubmitting.value) return { status: 'blocked' };
+  localDraft.discard();
   revision++;
   form.reset(copySnapshot(initial) as Record<string, unknown>);
   resetRevision.value = revision;
@@ -333,9 +339,15 @@ function fieldContext(field: FormField<T>): FieldControlContext<RuntimeFieldValu
     },
   };
 }
+const localDraft = useLocalFormDraft<T>(props, initial, values, baseline, (field, next) => {
+  fieldContext(field).updateCurrent(() => next as RuntimeFieldValue);
+});
 const rows = computed(() =>
   props.fields
-    .filter((field) => !state(field.hidden))
+    .filter(
+      (field) =>
+        !state(field.hidden) && (!props.displayFields || props.displayFields.includes(field.name)),
+    )
     .map((field) => ({ field, context: fieldContext(field) })),
 );
 interface RenderedSection {
@@ -396,7 +408,7 @@ const { submit, message, hasUnknownOutcome } = useSchemaFormSubmit<R>(isSubmitti
   revision: () => revision,
   validate: (): Promise<boolean> => validate(),
   async focusInvalid() {
-    const first = orderedVisibleFields.value.find(
+    const first = (props.displayFields ? props.fields : orderedVisibleFields.value).find(
       (field) =>
         participates(field) &&
         (errors.value[field.name]?.length ||
@@ -414,6 +426,7 @@ const { submit, message, hasUnknownOutcome } = useSchemaFormSubmit<R>(isSubmitti
     return outcome as SubmitOutcome<R>;
   },
   accept(saved) {
+    localDraft.discard();
     baseline.value = copySnapshot(values.value);
     drafts.value = new Set();
     emit('saved', saved);
@@ -427,9 +440,11 @@ const { submit, message, hasUnknownOutcome } = useSchemaFormSubmit<R>(isSubmitti
       else unlocated.push(text);
     }
     serverErrors.value = fieldErrors;
-    const first = orderedVisibleFields.value.find(
+    // AI modified: a server error may belong to an earlier step hidden during review.
+    const first = (props.displayFields ? props.fields : orderedVisibleFields.value).find(
       (field) => fieldErrors[field.name] && participates(field),
     );
+    if (first && props.displayFields) emit('validationFailed', first.name);
     return {
       unlocated,
       hasFieldErrors: Object.keys(fieldErrors).length > 0,
@@ -460,6 +475,24 @@ onBeforeUnmount(() => {
   alive = false;
   revision++;
 });
+// AI modified: scope save to the focused editor and reuse the normal submission gates.
+const tabActive = useTabActive();
+function saveFromKeyboard(event: KeyboardEvent) {
+  if (
+    !props.saveShortcut ||
+    !props.active ||
+    !tabActive.value ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.shiftKey ||
+    event.altKey ||
+    !(event.ctrlKey || event.metaKey) ||
+    event.key.toLowerCase() !== 's'
+  )
+    return;
+  event.preventDefault();
+  if (!event.repeat) void submit();
+}
 defineExpose({
   validate,
   submit,
@@ -473,7 +506,31 @@ defineExpose({
 });
 </script>
 <template>
-  <form novalidate @submit.prevent="submit">
+  <form novalidate @submit.prevent="submit" @keydown="saveFromKeyboard">
+    <div
+      v-if="localDraft.hasDraft.value"
+      class="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3 text-sm"
+    >
+      <span>{{ t('form.hasDraft') }}</span>
+      <Button
+        type="button"
+        size="sm"
+        :disabled="!active || isSubmitting || isDirty"
+        @click="localDraft.restore"
+        >{{ t('form.restore') }}</Button
+      >
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        :disabled="!active || isSubmitting"
+        @click="localDraft.discard"
+        >{{ t('form.discardDraft') }}</Button
+      >
+    </div>
+    <p v-if="localDraft.storageFailed.value" role="alert" class="text-sm text-destructive">
+      {{ t('form.draftError') }}
+    </p>
     <FieldGroup>
       <SchemaFormSection
         v-for="section in sections"
@@ -540,6 +597,8 @@ defineExpose({
             >{{ t('common.reset') }}</Button
           ><Button
             type="submit"
+            :aria-keyshortcuts="saveShortcut ? 'Control+s Meta+s' : undefined"
+            :aria-busy="isSubmitting"
             :disabled="isSubmitting || !active || blocked || hasUnknownOutcome"
             >{{ isSubmitting ? t('common.saving') : resolvedSubmitLabel }}</Button
           >

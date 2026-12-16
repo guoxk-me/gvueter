@@ -21,6 +21,23 @@ async function signIn(page: Page, locale: 'zh-CN' | 'en-US' = 'zh-CN') {
 test.describe('browser locale detection and fallback', () => {
   test.use({ locale: 'en-US' });
 
+  test('English workspace controls and cards fit a narrow viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await signIn(page, 'en-US');
+    await expect(
+      page.getByRole('region', { name: 'Resource usage' }).getByText('Total files'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Customize workspace' }).click();
+    const recent = page.getByRole('checkbox', { name: 'Recent activity' });
+    await recent.focus();
+    await page.keyboard.press('Space');
+    await expect(recent).not.toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('region', { name: 'Recent activity' })).toHaveCount(0);
+  });
   test('auto-detects English from browser without persisting an explicit override', async ({
     page,
   }) => {

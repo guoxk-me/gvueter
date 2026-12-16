@@ -12,6 +12,7 @@ const componentPages = {
   license: () => import('../layouts/EmbeddedPage.vue'),
   'user-detail': () => import('../pages/system/users/UserDetailPage.vue'),
   detail: () => import('../pages/components/detail/DetailExamplePage.vue'),
+  tasks: () => import('../pages/system/tasks/TasksPage.vue'),
   jobs: () => import('../pages/system/jobs/JobsPage.vue'),
   monitor: () => import('../pages/system/monitor/SystemMonitorPage.vue'),
   charts: () => import('../pages/components/charts/ChartsPage.vue'),

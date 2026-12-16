@@ -27,6 +27,8 @@ import { useAppI18n } from '@/locales';
 import type { DataTableColumn, TableDensity, TableSort } from './types';
 import type { TableDisplayRow, TableHeading } from './table-structure';
 import type { ColumnSetting } from './use-column-layout';
+import ImageThumbnail from '@/components/media/ImageThumbnail.vue';
+import { Badge } from '@/components/ui/badge';
 import TableCellText from './TableCellText.vue';
 import { cellText, readCellValue } from './table-cell';
 import { useFixedColumns } from './use-fixed-columns';
@@ -665,6 +667,19 @@ function label(row: TableDisplayRow<T>) {
                             })
                         "
                       />
+                      <ImageThumbnail
+                        v-else-if="column.type === 'image'"
+                        :src="cellText(column, row.record)"
+                        :alt="column.imageAlt?.(row.record) || column.title"
+                        :load="column.loadImage"
+                      />
+                      <Badge
+                        v-else-if="column.type === 'status'"
+                        :variant="column.statusVariant?.(row.record) ?? 'secondary'"
+                        >{{
+                          cellText(column, row.record) || column.emptyText || emptyText || '—'
+                        }}</Badge
+                      >
                       <TableCellText
                         v-else
                         :text="formattedCellText(column, cellText(column, row.record))"

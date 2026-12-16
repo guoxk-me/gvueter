@@ -134,6 +134,7 @@ export interface UploadFieldProps {
   maxSize?: number;
   maxCount?: number;
   multiple?: boolean;
+  compact?: boolean;
   listType?: 'list' | 'picture';
   label?: string;
   hint?: string;

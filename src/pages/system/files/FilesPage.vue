@@ -1,4 +1,17 @@
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query';
+import { RouterLink } from 'vue-router';
+import { isDefiniteRejection } from '@/query/error-policy';
+import { useSession } from '@/auth/session';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogHeader,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import ImageThumbnail from '@/components/media/ImageThumbnail.vue';
 import FileUploadDialog from './FileUploadDialog.vue';
 import { PageContainer } from '@/components/layout';
 import { formatBytes, formatDateTime } from '@/utils';
@@ -20,9 +33,19 @@ import {
 import type { FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
-import { filesQueryKeys, deleteStoredFile, listStoredFiles, type StoredFile } from '@/api/files';
+import {
+  storageSummary,
+  fileReferences,
+  getFileContent,
+  filesQueryKeys,
+  deleteStoredFile,
+  listStoredFiles,
+  type StoredFile,
+} from '@/api/files';
 
 interface FileSearch {
+  usage: string | null;
+  kind: string | null;
   keyword: string;
   category: string | null;
 }
@@ -31,14 +54,62 @@ const { t } = useAppI18n();
 const runtime = useQueryRuntime();
 
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
+// AI modified: statistics and source details never share a cache across identities.
+const session = useSession();
+const grid = shallowRef(false);
+const referenceOpen = shallowRef(false);
+const referenceFile = shallowRef<StoredFile>();
+const summary = useQuery({
+  queryKey: computed(() => [...filesQueryKeys.list(authContextKey.value), 'summary']),
+  queryFn: ({ signal }) => storageSummary(signal),
+  enabled: computed(() => !!authContextKey.value),
+});
+const references = useQuery({
+  queryKey: computed(() => [
+    ...filesQueryKeys.list(authContextKey.value),
+    'refs',
+    referenceFile.value?.id,
+  ]),
+  queryFn: ({ signal }) => fileReferences(referenceFile.value!.id, signal),
+  enabled: computed(() => referenceOpen.value && !!referenceFile.value),
+});
+// AI modified: legacy responses without usage information cannot authorize cleanup.
+function canDelete(row: StoredFile) {
+  return row.referenceCount === 0;
+}
+function usageLabel(row: StoredFile) {
+  if (row.referenceCount === undefined) return t('pages.system.resources.unknownUsage');
+  return row.referenceCount || t('pages.system.resources.unused');
+}
+function showReferences(row: StoredFile) {
+  referenceFile.value = row;
+  referenceOpen.value = true;
+}
+function sourcePath(source: { sourceId: string; kind: string }) {
+  if (source.kind === 'logo')
+    return session.can({ action: 'manage', subject: 'Setting' }) ? '/system/settings' : '';
+  if (!source.sourceId) return '';
+  return session.can({ superAdminOnly: true })
+    ? '/system/users/' + encodeURIComponent(source.sourceId)
+    : '/profile';
+}
+const types = computed(() => [
+  { value: '', label: t('pages.system.resources.all') },
+  { value: 'image', label: t('pages.system.files.categories.image') },
+  { value: 'audio', label: t('pages.system.resources.audio') },
+  { value: 'video', label: t('pages.system.resources.video') },
+  { value: 'document', label: t('pages.system.files.categories.document') },
+]);
 const uploadDialogOpen = shallowRef(false);
 const previewOpen = shallowRef(false);
 const previewFile = shallowRef<StoredFile | null>(null);
 
-useTabModal(computed(() => uploadDialogOpen.value || previewOpen.value));
+useTabModal(computed(() => uploadDialogOpen.value || previewOpen.value || referenceOpen.value));
 watch(
   runtime.generation,
   () => {
+    referenceOpen.value = false;
+    referenceFile.value = undefined;
     previewOpen.value = false;
     previewFile.value = null;
     uploadDialogOpen.value = false;
@@ -70,10 +141,30 @@ const searchFields = computed(
           nullable: true,
         },
       },
+      {
+        name: 'kind',
+        label: t('pages.system.resources.type'),
+        control: 'select',
+        props: { options: types.value.filter((option) => option.value), nullable: true },
+      },
+      {
+        name: 'usage',
+        label: t('pages.system.resources.usage'),
+        control: 'select',
+        props: {
+          options: [
+            { value: 'used', label: t('pages.system.resources.used') },
+            { value: 'unused', label: t('pages.system.resources.unused') },
+          ],
+          nullable: true,
+        },
+      },
     ] as const satisfies readonly FormField<FileSearch>[],
 );
 
 const searchDefaults: FileSearch = {
+  usage: null,
+  kind: null,
   keyword: '',
   category: null,
 };
@@ -119,6 +210,12 @@ const columns = computed<readonly DataTableColumn<StoredFile>[]>(() => [
     exportValue: (row) => formatDateTime(row.createdAt),
   },
   {
+    id: 'references',
+    title: t('pages.system.resources.refs'),
+    width: 126,
+    read: (row) => row.referenceCount ?? t('pages.system.resources.unknownUsage'),
+  },
+  {
     id: 'actions',
     title: t('common.actions'),
     width: 180,
@@ -132,6 +229,8 @@ const columns = computed<readonly DataTableColumn<StoredFile>[]>(() => [
 const query = (request: TableRequest<FileSearch, undefined>): TableQuery<StoredFile> => ({
   queryKey: [
     ...filesQueryKeys.list(authContextKey.value),
+    request.search.kind,
+    request.search.usage,
     request.search.keyword.trim(),
     request.search.category ?? '',
     request.page,
@@ -140,6 +239,8 @@ const query = (request: TableRequest<FileSearch, undefined>): TableQuery<StoredF
   queryFn: async ({ signal }) => {
     const result = await listStoredFiles(
       {
+        kind: request.search.kind ?? undefined,
+        usage: request.search.usage ?? undefined,
         keyword: request.search.keyword,
         category: request.search.category ?? undefined,
         page: request.page,
@@ -176,6 +277,7 @@ function downloadFile(row: StoredFile) {
 }
 
 async function handleDelete(row: StoredFile) {
+  if (!canDelete(row)) return;
   const queryKey = filesQueryKeys.list(authContextKey.value);
   await deleteStoredFile(row.id);
   if (queryKey[0] !== authContextKey.value) return;
@@ -185,6 +287,42 @@ async function handleDelete(row: StoredFile) {
   await runtime.client.invalidateQueries({ queryKey });
 }
 
+// AI modified: reconcile by immutable ID. A repeat delete is safe only with the server's live reference guard.
+async function verifyCleanup(ids: readonly (string | number)[]) {
+  const owner = authContextKey.value;
+  for (const id of ids) {
+    if (!owner || owner !== authContextKey.value) return false;
+    const { records, total } = await listStoredFiles({ id: String(id) });
+    if (total && (total !== 1 || records[0]?.id !== id || records[0].referenceCount !== 0))
+      return false;
+  }
+  if (owner !== authContextKey.value) return false;
+  await runtime.client.invalidateQueries({ queryKey: filesQueryKeys.list(owner) });
+  return true;
+}
+async function clean(ids: readonly (string | number)[]) {
+  const owner = authContextKey.value;
+  const failures = [];
+  for (const id of ids) {
+    if (authContextKey.value !== owner) throw Error(t('pages.system.resources.issue'));
+    try {
+      await deleteStoredFile(String(id));
+    } catch (error) {
+      // AI modified: a lost delete response cannot be retried as a confirmed failure.
+      failures.push({
+        id,
+        unknown: !isDefiniteRejection(error),
+        message: error instanceof Error ? error.message : t('pages.system.resources.issue'),
+      });
+    }
+  }
+  if (owner === authContextKey.value) {
+    const queryKey = filesQueryKeys.list(owner);
+    runtime.client.removeQueries({ queryKey, type: 'inactive' });
+    await runtime.client.invalidateQueries({ queryKey });
+  }
+  return { failures };
+}
 function getRowActions(row: StoredFile): readonly TableRowAction[] {
   return [
     {
@@ -206,6 +344,7 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
       onClick: () => copyFileUrl(row),
     },
     {
+      disabled: !canDelete(row),
       id: 'delete',
       label: t('common.delete'),
       variant: 'destructive',
@@ -224,7 +363,43 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
 
 <template>
   <PageContainer as="div">
+    <div class="flex flex-wrap gap-2 items-center pb-2 text-sm">
+      <span v-if="summary.data.value" class="mr-auto text-muted-foreground">{{
+        t('pages.system.resources.summary', {
+          ...summary.data.value,
+          bytes: formatBytes(summary.data.value.bytes),
+        })
+      }}</span>
+      <span v-if="summary.isError.value" role="alert"
+        >{{ t('pages.system.resources.issue') }}
+        <Button
+          :disabled="summary.isFetching.value"
+          size="sm"
+          variant="outline"
+          @click="summary.refetch()"
+          >{{ t('common.retry') }}</Button
+        ></span
+      >
+      <Button variant="outline" size="sm" as-child
+        ><RouterLink to="/system/tasks">{{ t('nav.pages.tasks') }}</RouterLink></Button
+      >
+      <Button variant="outline" size="sm" @click="grid = !grid">{{
+        grid ? t('pages.system.resources.list') : t('pages.system.resources.grid')
+      }}</Button>
+    </div>
     <DataTable
+      selectable
+      :is-row-selectable="canDelete"
+      :batch-actions="[
+        {
+          id: 'cleanup',
+          variant: 'destructive',
+          label: t('pages.system.resources.clean'),
+          eligible: canDelete,
+          execute: clean,
+          verify: verifyCleanup,
+        },
+      ]"
       fill-height
       class="min-w-0 rounded-xl bg-card text-[13px]"
       table-id="system-files"
@@ -247,9 +422,61 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
         </div>
       </template>
 
+      <template #cell-references="{ row }"
+        ><Button variant="link" size="sm" @click="showReferences(row)">{{
+          usageLabel(row)
+        }}</Button></template
+      >
+      <template v-if="grid" #record-grid="{ rows, selected, toggle }">
+        <div class="grid gap-3 p-2 grid-cols-[repeat(auto-fill,minmax(min(100%,230px),1fr))]">
+          <article
+            v-for="row in rows"
+            :key="row.id"
+            class="min-w-0 rounded-lg border p-3 space-y-2"
+          >
+            <div class="flex items-center justify-between">
+              <Checkbox
+                :aria-label="row.originalName"
+                :disabled="!canDelete(row)"
+                :model-value="selected.includes(row.id)"
+                @update:model-value="(checked) => toggle(row.id, checked === true)"
+              />
+              <Button variant="link" size="sm" @click="showReferences(row)"
+                >{{ t('pages.system.resources.refs') }} ·
+                {{ row.referenceCount ?? t('pages.system.resources.unknownUsage') }}</Button
+              >
+            </div>
+            <div class="flex h-28 justify-center items-center bg-muted/40 rounded-md">
+              <ImageThumbnail
+                v-if="row.mimeType.startsWith('image/') && row.sizeBytes <= 1048576"
+                :src="row.id"
+                :load="getFileContent"
+                :alt="row.originalName"
+                :size="96"
+              />
+              <FileText v-else class="size-10 text-muted-foreground" />
+            </div>
+            <p class="truncate font-medium" :title="row.originalName">{{ row.originalName }}</p>
+            <p class="truncate text-xs text-muted-foreground">
+              {{ formatBytes(row.sizeBytes) }} · {{ row.mimeType }}
+            </p>
+            <TableRowActions :actions="getRowActions(row)" :row-label="row.originalName" />
+          </article>
+        </div>
+      </template>
       <template #cell-originalName="{ row }">
         <div class="flex min-w-0 items-center gap-2.5">
+          <!-- AI modified: lazy-load small images through the authenticated client; large originals stay opt-in. -->
+          <ImageThumbnail
+            v-if="row.mimeType.startsWith('image/') && row.sizeBytes <= 1024 * 1024"
+            :key="authContextKey + row.id"
+            :size="32"
+            :src="row.id"
+            :load="getFileContent"
+            :alt="row.originalName"
+          />
           <div
+            v-else
             class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/60 bg-muted/40 text-muted-foreground"
           >
             <ImageIcon v-if="row.mimeType.startsWith('image/')" class="size-4" aria-hidden="true" />
@@ -289,6 +516,36 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
       </template>
     </DataTable>
 
+    <Dialog v-model:open="referenceOpen">
+      <DialogContent @close-auto-focus="!referenceOpen && (referenceFile = undefined)">
+        <DialogHeader
+          ><DialogTitle>{{ t('pages.system.resources.refs') }}</DialogTitle
+          ><DialogDescription class="break-all">{{
+            referenceFile?.originalName
+          }}</DialogDescription></DialogHeader
+        >
+        <div v-if="references.isError.value" role="alert">
+          {{ t('pages.system.resources.issue')
+          }}<Button :disabled="references.isFetching.value" @click="references.refetch()">{{
+            t('common.retry')
+          }}</Button>
+        </div>
+        <p v-else-if="references.isPending.value" role="status">{{ t('common.loading') }}</p>
+        <p v-else-if="!references.data.value?.length">{{ t('pages.system.resources.unused') }}</p>
+        <div v-else class="max-h-[50vh] overflow-auto">
+          <div v-for="(source, index) in references.data.value" :key="index" class="py-2">
+            <RouterLink
+              v-if="sourcePath(source)"
+              class="text-primary underline"
+              :to="sourcePath(source)"
+              @click="referenceOpen = false"
+              >{{ t(`pages.system.resources.${source.kind}`) }} {{ source.label }}</RouterLink
+            >
+            <span v-else>{{ t(`pages.system.resources.${source.kind}`) }} {{ source.label }}</span>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
     <FileUploadDialog v-model:open="uploadDialogOpen" />
     <FilePreviewDialog
       v-if="previewFile"

@@ -218,7 +218,10 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
       :page-size-options="[10, 20, 50]"
     >
       <template #toolbar>
-        <div class="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:basis-full">
+        <!-- AI modified: allow translated toolbar actions to wrap on narrow phones. -->
+        <div
+          class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 max-md:basis-full"
+        >
           <p class="shrink-0 text-sm font-semibold">{{ t('nav.pages.announcements') }}</p>
           <Button size="sm" class="gap-1.5" @click="drawerOpen = true">
             <Plus class="size-4" aria-hidden="true" />

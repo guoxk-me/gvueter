@@ -2,6 +2,7 @@ import { deleteResultSchema } from '../shared/results';
 import { apiClient } from '../client';
 import { userListResultSchema, type UserListResult } from '../users/contracts';
 import {
+  departmentOptionsSchema,
   departmentRecordSchema,
   departmentTreeListSchema,
   transferDepartmentMembersResultSchema,
@@ -17,6 +18,16 @@ import {
 
 export * from './contracts';
 
+export function listDepartmentOptions(
+  query: { keyword: string; page: number; pageSize: number },
+  signal: AbortSignal,
+) {
+  return apiClient.get('/departments/options', {
+    params: query,
+    schema: departmentOptionsSchema,
+    signal,
+  });
+}
 export async function listDepartmentTree(
   options: { includeDisabled?: boolean } = {},
   signal?: AbortSignal,

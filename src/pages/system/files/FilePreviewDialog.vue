@@ -21,6 +21,9 @@ const { t } = useAppI18n();
 const kind = computed(() => {
   const { mimeType, sizeBytes } = props.file;
   if (mimeType.startsWith('image/')) return 'image';
+  // AI modified: media uses the same authenticated blob and teardown as images.
+  if (mimeType.startsWith('video/')) return 'video';
+  if (mimeType.startsWith('audio/')) return 'audio';
   if (mimeType === 'application/pdf') return 'pdf';
   if (sizeBytes <= 1024 * 1024 && ['application/json', 'text/plain', 'text/csv'].includes(mimeType))
     return 'text';
@@ -35,7 +38,7 @@ watchEffect(async (onCleanup) => {
   const mode = kind.value;
   hasFailed.value = false;
   preview.value = undefined;
-  if (mode === 'metadata') return;
+  if (!props.open || mode === 'metadata') return;
   const controller = new AbortController();
   let objectUrl: string | undefined;
   // AI modified: release private file contents as soon as the account, dialog or file changes.
@@ -97,6 +100,20 @@ async function copyContent() {
         <Button size="sm" variant="outline" @click="attempt++">{{ t('common.retry') }}</Button>
       </div>
       <p v-else-if="!preview" role="status">{{ t('common.loading') }}</p>
+      <audio
+        v-else-if="kind === 'audio'"
+        controls
+        class="w-full"
+        :src="preview.source"
+        @error="hasFailed = true"
+      />
+      <video
+        v-else-if="kind === 'video'"
+        controls
+        class="w-full max-h-[60vh]"
+        :src="preview.source"
+        @error="hasFailed = true"
+      />
       <ImagePreview
         v-else-if="kind === 'image' && preview.source"
         :key="preview.source"

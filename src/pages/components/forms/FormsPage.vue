@@ -16,6 +16,7 @@ import {
   type SelectOptionsListResult,
   type SelectOptionsSource,
 } from '@/components/form';
+import { useQueryRuntime } from '@/query/runtime';
 import { useAppI18n } from '@/locales';
 
 interface DemoFormValues {
@@ -50,6 +51,7 @@ interface EditorMemberValues {
 }
 
 const { t } = useAppI18n();
+const runtime = useQueryRuntime();
 
 const citiesByRegion: Record<string, readonly { label: string; value: string }[]> = {
   east: [
@@ -578,6 +580,13 @@ function handleDrawerSaved(event: { context: EditorContext }) {
       </div>
 
       <SchemaForm
+        :key="runtime.identity.value?.context"
+        :draft="{
+          accountId: runtime.identity.value?.accountId ?? '',
+          page: 'forms',
+          recordId: 'sample',
+          fields: ['username', 'bio', 'tags', 'age'],
+        }"
         protect-navigation
         :initial-values="initialValues"
         :fields="fields"

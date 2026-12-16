@@ -446,13 +446,16 @@ export default {
       },
     },
     complex: {
+      versionHint:
+        'Choose a version to compare with the latest submission. This tab keeps up to 10 versions until reload.',
       subtitle:
         'Covers file upload (Upload), dynamic sub-forms (FieldArray), and Tiptap rich text editing (RichText).',
       defaults: {
         title: '2026 Q4 Architecture Upgrade Proposal',
         contactName: 'Lin An',
+        contentHeading: 'Upgrade Goals',
         content:
-          '<h2>Upgrade Goals</h2><p>Manage complex dynamic forms, file uploads, and rich text editing with <strong>SchemaForm</strong>.</p>',
+          'Manage complex dynamic forms, file uploads, and rich text editing with {component}.',
       },
       groups: {
         basicTitle: 'Document & Attachments',

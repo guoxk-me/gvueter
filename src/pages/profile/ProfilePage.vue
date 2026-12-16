@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useChangePasswordForm } from '@/features/auth/use-change-password-form';
+import FilePicker from '@/features/pickers/FilePicker.vue';
 import AvatarCropDialog from './AvatarCropDialog.vue';
 import { useTabModal } from '@/composables/use-tab-lifecycle';
 import ProfileActivityTab from './ProfileActivityTab.vue';
 import AccountFactorsPanel from './AccountFactorsPanel.vue';
 import ProfileDevicesTab from './ProfileDevicesTab.vue';
 import { PageContainer } from '@/components/layout';
-import { computed, shallowRef, useTemplateRef } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { z } from 'zod';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
@@ -31,7 +32,7 @@ import { SchemaForm, type FormHandle, type FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
-import { uploadStoredFile } from '@/api/files';
+import { filesQueryKeys, uploadStoredFile } from '@/api/files';
 
 interface ProfileFormValues {
   displayName: string;
@@ -44,6 +45,16 @@ const runtime = useQueryRuntime();
 
 const user = computed(() => session.account.value?.user ?? null);
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
+// AI modified: refresh cached references when an avatar is attached or removed.
+watch(
+  () => user.value?.avatarUrl,
+  () => {
+    if (authContextKey.value)
+      void runtime.client.invalidateQueries({
+        queryKey: filesQueryKeys.list(authContextKey.value),
+      });
+  },
+);
 const route = useRoute();
 const router = useRouter();
 const sections = [
@@ -171,6 +182,24 @@ async function uploadCroppedAvatar(file: File) {
   }
 }
 
+// AI modified: reuse a scoped image without re-uploading or re-encoding it.
+async function selectAvatar(id: string | string[] | null) {
+  const account = user.value;
+  if (!account || typeof id !== 'string' || isUploadingAvatar.value) return;
+  isUploadingAvatar.value = true;
+  try {
+    await session.updateProfile({
+      displayName: account.displayName,
+      email: account.email,
+      avatarUrl: '/api/files/' + encodeURIComponent(id) + '/content',
+    });
+    toast.success(t('pages.profile.avatarUploadSuccess'));
+  } catch {
+    toast.error(t('pages.profile.avatarUploadFailed'));
+  } finally {
+    isUploadingAvatar.value = false;
+  }
+}
 async function handleRemoveAvatar() {
   if (!user.value || !user.value.avatarUrl || isUploadingAvatar.value) return;
   isUploadingAvatar.value = true;
@@ -239,6 +268,11 @@ async function handleSubmitProfile(values: ProfileFormValues) {
           </div>
 
           <div class="mt-4 w-full space-y-2">
+            <FilePicker
+              accept="image/*"
+              :disabled="isUploadingAvatar"
+              @update:model-value="selectAvatar"
+            />
             <FileUploadTrigger
               :accept="avatarMimeTypes.join(',')"
               :multiple="false"

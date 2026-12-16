@@ -17,6 +17,8 @@ import {
 } from 'vue';
 import { type FormField, type FormHandle, type SubmitValues } from '@/components/form';
 import { useTableFullscreen } from './use-table-fullscreen';
+import TablePresets from './TablePresets.vue';
+import TableRecordDialog from './TableRecordDialog.vue';
 import TableContent from './TableContent.vue';
 import TableColumnSettings from './TableColumnSettings.vue';
 import TableBatchActions from './TableBatchActions.vue';
@@ -24,6 +26,7 @@ import TableExport from './TableExport.vue';
 import TablePagination from './TablePagination.vue';
 import TableSearchSummary from './TableSearchSummary.vue';
 import { useColumnLayout } from './use-column-layout';
+import { useTableInlineDrafts } from './use-inline-drafts';
 import { useTableRows } from './use-table-rows';
 import { readField } from '@/components/form/field-path';
 import { inspectColumns } from './table-structure';
@@ -71,7 +74,12 @@ const emit = defineEmits<{
   'update:currentRowId': [id: string | number | null];
 }>();
 defineSlots<{
-  toolbar?: (scope: DataTableHandle<T> & { search: S }) => VNodeChild;
+  'record-grid'?: (scope: {
+    rows: readonly T[];
+    selected: readonly (string | number)[];
+    toggle: (id: string, checked: boolean) => void;
+  }) => VNodeChild;
+  toolbar?: (scope: DataTableHandle<T, S, C> & { search: S }) => VNodeChild;
   'header-tabs'?: () => VNodeChild;
   waiting?: () => VNodeChild;
   empty?: (scope: {
@@ -79,7 +87,8 @@ defineSlots<{
     resetSearch: () => Promise<TableCommandOutcome>;
   }) => VNodeChild;
   'search-actions'?: () => VNodeChild;
-  'row-detail'?: (scope: { row: T; collapse: () => void }) => VNodeChild;
+  'record-detail'?: (scope: { row: T }) => VNodeChild;
+  'row-detail'?: (scope: { row: T; rows: readonly T[]; collapse: () => void }) => VNodeChild;
   'row-context-menu'?: (scope: { row: T }) => VNodeChild;
   'error-actions'?: (scope: { focusResults: () => void; isFetching: boolean }) => VNodeChild;
   'result-summary'?: (scope: {
@@ -88,13 +97,21 @@ defineSlots<{
     selectedIds: readonly (string | number)[];
     hasAppliedSearch: boolean;
   }) => VNodeChild;
-  [name: `cell-${string}`]: (scope: { row: T; value: unknown }) => VNodeChild;
+  [name: `cell-${string}`]: (scope: {
+    row: T;
+    value: unknown;
+    openRecord: () => void;
+  }) => VNodeChild;
 }>();
 const slots = useSlots();
 const cellSlotNames = computed(() =>
   Object.keys(slots).filter((name): name is `cell-${string}` => name.startsWith('cell-')),
 );
+const recordDialog = useTemplateRef<{ show: (row: T) => void }>('recordDialog');
 const runtime = useQueryRuntime();
+useTableInlineDrafts(() =>
+  snapshotKey([props.tableId, runtime.generation.value, props.queryContext]),
+);
 const { t } = useAppI18n();
 const isVisible = shallowRef(true);
 const searchRef = shallowRef<FormHandle | null>(null);
@@ -221,6 +238,9 @@ const {
   toggleExpanded,
   expandAll,
   collapseAll,
+  acrossPages,
+  pageIds,
+  leavePage,
   selectedRows,
   selectedIds,
   selectedDescendants,
@@ -245,7 +265,17 @@ const {
 });
 function apply(patch: Partial<TableRequest<S, C>>, syncUrl = true) {
   command++;
-  clearSelection();
+  // AI modified: preserve selection only for a page change within the same query.
+  if (
+    acrossPages.value &&
+    (!syncUrl || Object.keys(patch).length === 1) &&
+    patch.page !== undefined &&
+    patch.page !== request.value.page &&
+    snapshotKey({ ...request.value, ...patch, page: 1 }) ===
+      snapshotKey({ ...request.value, page: 1 })
+  )
+    leavePage();
+  else clearSelection();
   collapseAll();
   resetRowOrder();
   updateRequest(patch, syncUrl);
@@ -307,6 +337,20 @@ async function submitSearch(): Promise<TableCommandOutcome> {
     status: submitted.status === 'validation-failed' ? 'validation-failed' : 'not-executed',
   };
 }
+// AI modified: reuse field compatibility checks and normal search validation for saved filters.
+async function applyPreset(search: S) {
+  const form = searchRef.value;
+  if (!form || form.isSubmitting || !enabled.value || isFetching.value) return;
+  for (const field of props.searchFields ?? []) {
+    const saved = readField(search, field.name);
+    const next = saved === undefined ? readField(searchConfig.defaults, field.name) : saved;
+    if (!form.syncField(field.name, next)) {
+      runtime.notify(t('table.advanced.invalid'));
+      return;
+    }
+  }
+  await submitSearch();
+}
 async function resetSearch(): Promise<TableCommandOutcome> {
   const previousKey = snapshotKey(options.value.queryKey);
   if ((await searchRef.value?.reset())?.status === 'blocked') return { status: 'not-executed' };
@@ -344,11 +388,23 @@ async function revealPageStart() {
   await nextTick();
   tableViewport.value?.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'auto' });
 }
-function goToPage(page: number) {
-  if (!Number.isInteger(page) || page < 1 || page > pageCount.value || page === request.value.page)
-    return;
+// AI modified: page commands share search and refresh completion, including superseded reads.
+async function goToPage(page: number): Promise<TableCommandOutcome> {
+  if (
+    !alive ||
+    !enabled.value ||
+    !props.paginated ||
+    !Number.isInteger(page) ||
+    page < 1 ||
+    page > pageCount.value ||
+    page === request.value.page
+  )
+    return { status: 'not-executed' };
+  const previousKey = snapshotKey(options.value.queryKey);
   apply({ page });
   void revealPageStart();
+  const outcome = await waitForQuery(command, previousKey === snapshotKey(options.value.queryKey));
+  return outcome.status === 'success' && contractError.value ? { status: 'failed' } : outcome;
 }
 function setPageSize(size: unknown) {
   const pageSize = Number(size);
@@ -406,13 +462,20 @@ watch(
 watch(
   () => runtime.identity.value?.context,
   () => {
+    clearSelection();
     apply({ page: 1 });
   },
 );
 watch(
   () => [resource.data.value, resource.dataUpdatedAt.value, resource.isFetching.value],
   () => {
-    if (!enabled.value || resource.isFetching.value || resource.isError.value) return;
+    if (
+      !enabled.value ||
+      !resource.data.value ||
+      resource.isFetching.value ||
+      resource.isError.value
+    )
+      return;
     retainSelectedRows();
   },
 );
@@ -462,7 +525,7 @@ watch([pageCount, () => resource.isFetching.value, () => resource.data.value, en
       exact: true,
       refetchType: 'none',
     });
-    goToPage(pageCount.value);
+    void goToPage(pageCount.value);
   }
 });
 const firstRecord = computed(() =>
@@ -506,7 +569,13 @@ function completeBatch(ids: readonly (string | number)[], label: string) {
   clearSelection(ids);
   runtime.notify(t('table.batch.actionSuccess', { label, count: ids.length }), 'success');
 }
+// AI modified: expose a detached snapshot of the applied filters, never the draft or live state.
+function getRequest() {
+  return copySnapshot(request.value);
+}
 defineExpose({
+  getRequest,
+  goToPage,
   resetLayout,
   resetRowOrder,
   density,
@@ -543,6 +612,18 @@ defineExpose({
     ]"
     @keydown.tab="trapFullscreenFocus"
   >
+    <TableRecordDialog
+      v-if="slots['record-detail'] && enabled && paginated && !getChildren"
+      :key="actionScope"
+      ref="recordDialog"
+      :rows="orderedRecords"
+      :request="request"
+      :total="total"
+      :row-id="rowId"
+      :query="query"
+    >
+      <template #default="{ row }"><slot name="record-detail" :row="row" /></template>
+    </TableRecordDialog>
     <div class="table-controls">
       <div v-if="slots['header-tabs']" data-slot="table-header-tabs" class="min-w-0">
         <slot name="header-tabs" />
@@ -561,7 +642,17 @@ defineExpose({
         @form="searchRef = $event"
         @reset="resetSearch"
         @validation-failed="revealInvalidSearchField"
-        ><template #search-actions><slot name="search-actions" /></template
+        ><template #search-actions>
+          <TablePresets
+            v-if="presetSchema && runtime.identity.value"
+            :schema="presetSchema"
+            :storage-key="
+              'gvueter:presets:' + snapshotKey([runtime.identity.value.accountId, tableId])
+            "
+            :search="request.search"
+            :disabled="!enabled || isFetching"
+            @apply="applyPreset" />
+          <slot name="search-actions" /></template
       ></TableSearchBar>
       <TableSearchSummary
         v-if="searchSummary && searchConditions.length"
@@ -584,6 +675,8 @@ defineExpose({
           <slot
             name="toolbar"
             :search="request.search"
+            :get-request="getRequest"
+            :go-to-page="goToPage"
             :selected-ids="selectedIds"
             :selected-rows="selectedRows"
             :refresh="refresh"
@@ -644,14 +737,17 @@ defineExpose({
           </template> </template
       ></TableToolbar>
       <TableBatchActions
+        :table-id="tableId"
         v-if="selectable && selectionBar && enabled"
         :key="actionScope"
+        :across-pages="acrossPages"
         :actions="batchActions"
         :selected="selectedRows"
         :paginated="paginated"
         :row-id="rowId"
         :disabled="isFetching || Boolean(contractError)"
         @completed="completeBatch"
+        @partial="clearSelection"
         @clear="clearSelection()"
       />
     </div>
@@ -673,7 +769,20 @@ defineExpose({
         @focusin="revealTableFocus"
         :style="isLoading && !fillHeight ? { minHeight: `${loadingHeight}px` } : undefined"
       >
+        <!-- AI modified: a card view keeps the table query, paging, selection and built-in error states. -->
+        <div
+          v-if="slots['record-grid'] && safeRecords.length && !resource.isError.value && !isLoading"
+          class="h-full overflow-y-auto"
+        >
+          <slot
+            name="record-grid"
+            :rows="safeRecords"
+            :selected="pageIds"
+            :toggle="(id: string, checked: boolean) => table.getRow(id).toggleSelected(checked)"
+          />
+        </div>
         <TableContent
+          v-else
           :table-id="tableId"
           :table-label="accessibleLabel"
           :scroll-reset-key="snapshotKey(request)"
@@ -695,7 +804,7 @@ defineExpose({
           :headings="displayedColumns.levels"
           :rows="visibleRows"
           :virtual-scroll="virtualScroll"
-          :selected-ids="selectedIds"
+          :selected-ids="pageIds"
           :expanded-ids="expandedIds"
           :selected-descendants="selectedDescendants"
           :selectable="selectable"
@@ -725,10 +834,10 @@ defineExpose({
           @expand="toggleExpanded"
         >
           <template v-for="name in cellSlotNames" #[name]="scope"
-            ><slot :name="name" v-bind="scope"
+            ><slot :name="name" v-bind="scope" :open-record="() => recordDialog?.show(scope.row)"
           /></template>
           <template v-if="slots['row-detail']" #row-detail="scope"
-            ><slot name="row-detail" v-bind="scope"
+            ><slot name="row-detail" v-bind="scope" :rows="safeRecords"
           /></template>
           <template v-if="slots['row-context-menu']" #row-context-menu="scope"
             ><slot name="row-context-menu" v-bind="scope"

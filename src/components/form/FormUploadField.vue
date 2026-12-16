@@ -3,7 +3,9 @@
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { FileText, Image as ImageIcon, RotateCw, Trash2, X } from '@lucide/vue';
 
+import ImageThumbnail from '@/components/media/ImageThumbnail.vue';
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import { FileUploadTrigger } from '@/components/ui/file-upload';
 import { useAppI18n } from '@/locales';
 import type { FieldControlContext } from './SchemaFieldControl.vue';
@@ -34,6 +36,7 @@ const props = withDefaults(
     maxSize?: number;
     maxCount?: number;
     multiple?: boolean;
+    compact?: boolean;
     listType?: 'list' | 'picture';
     label?: string;
     hint?: string;
@@ -62,7 +65,8 @@ const describedBy = computed(
       .join(' ') || undefined,
 );
 
-const isUploading = computed(() => pendingItems.value.some((item) => item.status === 'uploading'));
+// AI modified: unresolved uploads stay dirty until the user retries or removes them.
+const hasPendingUploads = computed(() => pendingItems.value.length > 0);
 
 const reachedMaxCount = computed(
   () =>
@@ -70,7 +74,7 @@ const reachedMaxCount = computed(
     props.context.value.length + pendingItems.value.length >= props.maxCount,
 );
 
-watch(isUploading, (uploading) => props.context.setDraftPending(uploading), { flush: 'sync' });
+watch(hasPendingUploads, (pending) => props.context.setDraftPending(pending), { flush: 'sync' });
 
 // AI modified: invalidate local uploads even when reset leaves the saved file list unchanged.
 watch(() => props.context.draftRevision(), clearPendingUploads);
@@ -145,7 +149,10 @@ async function runUpload(entry: PendingUploadEntry) {
     const uploaded = await props.upload(entry.file, {
       signal: entry.controller.signal,
       onProgress: (percent) => {
-        const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+        if (entry.controller.signal.aborted) return;
+        const clamped = Number.isFinite(percent)
+          ? Math.max(0, Math.min(100, Math.round(percent)))
+          : 0;
         updatePending(entry.localId, (item) => ({ ...item, percent: clamped }));
       },
     });
@@ -178,7 +185,7 @@ function handleFilesSelected(files: File[]) {
     if (remainingSlots === 0) return;
   }
 
-  const acceptedFiles = files.slice(0, remainingSlots);
+  const acceptedFiles = files.slice(0, props.multiple ? remainingSlots : 1);
   for (const file of acceptedFiles) {
     if (!matchesAccept(file, props.accept)) {
       localValidationError.value = t('form.upload.typeRejected', { name: file.name });
@@ -249,6 +256,7 @@ onBeforeUnmount(() => {
       ref="triggerRef"
       :id="context.inputId"
       :accept="accept"
+      :compact="compact"
       :multiple="multiple"
       :disabled="isDisabled || reachedMaxCount"
       :label="resolvedLabel"
@@ -273,11 +281,11 @@ onBeforeUnmount(() => {
         data-slot="upload-file-item"
         class="flex items-center gap-2.5 rounded-lg border border-border/70 bg-card px-2.5 py-2 text-xs"
       >
-        <img
+        <ImageThumbnail
           v-if="listType === 'picture' && item.url"
+          :size="36"
           :src="item.url"
           :alt="item.name"
-          class="size-9 shrink-0 rounded object-cover ring-1 ring-border/60"
         />
         <ImageIcon
           v-else-if="listType === 'picture'"
@@ -325,15 +333,12 @@ onBeforeUnmount(() => {
           <p v-else role="alert" class="text-[11px] text-destructive">
             {{ entry.errorMessage ?? t('form.upload.failed') }}
           </p>
-          <div
+          <Progress
             v-if="entry.status === 'uploading'"
-            class="mt-1 h-1 w-full overflow-hidden rounded-full bg-secondary"
-          >
-            <div
-              class="h-full bg-primary transition-[width] duration-150"
-              :style="{ width: `${entry.percent}%` }"
-            />
-          </div>
+            :aria-label="entry.name"
+            :model-value="entry.percent"
+            class="mt-1"
+          />
         </div>
         <Button
           v-if="entry.status === 'error'"

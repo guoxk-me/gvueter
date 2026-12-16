@@ -224,6 +224,22 @@ test('returning from a row editor restores focus and keeps the horizontal scroll
   }
 });
 
+// AI modified: saving from a focused editor must validate without submitting another tab's form.
+test('user drawer handles both save shortcuts through the usual validation', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/users');
+  await page.getByRole('button', { name: '新增用户' }).click();
+  const drawer = page.getByRole('dialog');
+  const field = drawer.getByRole('textbox').first();
+  await field.focus();
+  await field.press('Control+s');
+  await expect(drawer.getByRole('alert').first()).toBeVisible();
+  await field.fill('shortcut_demo');
+  await field.press('Meta+s');
+  await expect(field).toHaveValue('shortcut_demo');
+  await expect(drawer).toBeVisible();
+});
+
 test('super admin can create a user, inspect temporary password, and delete the user', async ({
   page,
 }) => {
@@ -433,6 +449,39 @@ test('personal devices and activity follow the operator account', async ({ page 
   await expect(page.getByRole('tabpanel')).toContainText('暂无近期个人活动记录');
 });
 
+test('workspace saves visibility across reloads and restores the defaults on a phone', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const usage = page.getByRole('region', { name: '资源用量' });
+  await expect(usage.getByText('文件总数')).toBeVisible();
+  const customize = page.getByRole('button', { name: '自定义工作台' });
+  await customize.click();
+  await page.getByRole('checkbox', { name: '资源用量' }).click();
+  await page.keyboard.press('Escape');
+  await expect(usage).toHaveCount(0);
+  await page.reload();
+  await expect(customize).toBeVisible();
+  await expect(usage).toHaveCount(0);
+  await customize.click();
+  await page.getByRole('button', { name: '恢复默认' }).click();
+  await page.keyboard.press('Escape');
+  await expect(usage.getByText('文件总数')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('audit detail compares recorded fields without losing the raw payload', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/audit-logs');
+  const edit = page.getByRole('row').filter({ hasText: '编辑用户' }).filter({ hasText: 'lin.wei' });
+  await edit.getByRole('button').first().click();
+  const history = page.getByRole('region', { name: '版本对比' });
+  await expect(history.getByText('是否启用')).toBeVisible();
+  await expect(history.locator('del')).toHaveText('false');
+  await expect(history.locator('ins')).toHaveText('true');
+  await expect(page.locator('pre').filter({ hasText: 'roleCode' })).toBeVisible();
+});
 test('super admin can inspect and filter audit logs and expand detail payload', async ({
   page,
 }) => {
@@ -633,11 +682,88 @@ test('header notification bell, personal inbox, and admin announcements work end
   await expect(rowToWithdraw).toHaveCount(0);
 });
 
+// AI modified: exercise the same stored image through the picker, references and protected cleanup.
+test('resource library, profile picker and export tasks', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/profile');
+  await page.getByRole('button', { name: '从资源库选择' }).click();
+  const picker = page.getByRole('dialog');
+  await expect(picker.getByText('系统架构说明.pdf')).toHaveCount(0);
+  await picker.getByRole('button', { name: 'brand-banner.png', exact: true }).click();
+  await picker.getByRole('button', { name: '使用所选项' }).click();
+  await expect(page.getByTestId('profile-avatar-image')).toBeVisible();
+  await page.goto('/system/files');
+  await expect(page.getByText(/共 2 个文件/)).toBeVisible();
+  await page.getByRole('button', { name: '网格', exact: true }).click();
+  const card = page.getByRole('article').filter({ hasText: 'brand-banner.png' });
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button', { name: /删除/ })).toBeDisabled();
+  await card.getByRole('button', { name: /引用来源/ }).click();
+  await expect(page.getByRole('dialog').getByText(/用户头像/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.goto('/system/tasks');
+  await page.getByRole('button', { name: '导出资源清单' }).click();
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  // AI modified: task progress must stay identifiable when several exports are shown.
+  const progress = page.getByRole('progressbar', { name: /进度 · / }).first();
+  await expect(progress).toHaveAttribute('aria-valuemin', '0');
+  await expect(progress).toHaveAttribute('aria-valuemax', '100');
+  await expect(progress).toHaveAttribute('aria-valuenow', /^\d+$/);
+  await expect(page.getByText('已取消', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '导出资源清单' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: '下载', exact: true }).click({ timeout: 12000 });
+  expect((await download).suggestedFilename()).toMatch(/^resources-.*\.json$/);
+});
+
+test('media preview decodes an uploaded WAV and grid cleanup removes only the chosen resource', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/files');
+  await page.getByRole('button', { name: '上传文件' }).click();
+  const dialog = page.getByRole('dialog');
+  const input = dialog.locator('input[type=file]');
+  await expect(input).toBeEnabled();
+  // AI modified: include a real PCM header and payload so decoding, not just the tag, is tested.
+  const wav = Buffer.alloc(8044, 0);
+  wav.write('RIFF');
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(8000, 40);
+  wav.fill(128, 44);
+  await input.setInputFiles({ name: 'silence.wav', mimeType: 'audio/wav', buffer: wav });
+  await expect(dialog).toBeHidden();
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'silence.wav' })
+    .getByRole('button', { name: /预览/ })
+    .click();
+  await expect
+    .poll(() => dialog.locator('audio').evaluate((audio) => (audio as HTMLAudioElement).duration))
+    .toBe(1);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '网格', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'silence.wav', exact: true }).click();
+  await page.getByRole('button', { name: '删除未引用文件' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '确认删除未引用文件' }).click();
+  await expect(page.getByText('silence.wav', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('brand-banner.png', { exact: true })).toBeVisible();
+});
+
 test('super admin can upload, inspect, and delete files in file storage page', async ({ page }) => {
   await signIn(page, 'admin', '123456');
-  await page.locator('#app-sidebar').getByRole('link', { name: '文件存储' }).click();
+  await page.locator('#app-sidebar').getByRole('link', { name: '资源管理' }).click();
 
-  await expect(page.getByRole('heading', { name: '文件存储', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '资源管理', level: 1 })).toBeVisible();
   await expect(page.locator('tbody tr', { hasText: '系统架构说明.pdf' })).toBeVisible();
 
   // AI modified: row actions must fit the painted cell even when the table can scroll.
@@ -659,6 +785,8 @@ test('super admin can upload, inspect, and delete files in file storage page', a
 
   // AI modified: reject an invalid batch before uploading any of its files.
   const fileInput = uploadDialog.locator('input[type="file"]');
+  // AI modified: setInputFiles bypasses the disabled picker while each open refreshes policy.
+  await expect(fileInput).toBeEnabled();
   await fileInput.setInputFiles([
     { name: 'queued.txt', mimeType: 'text/plain', buffer: Buffer.from('queued') },
     {
@@ -684,6 +812,7 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   await expect(uploadDialog).toBeHidden();
   await page.getByRole('button', { name: '上传文件' }).click();
   await expect(uploadDialog.getByRole('alert')).toHaveCount(0);
+  await expect(fileInput).toBeEnabled();
 
   // AI modified: a transport failure in an accepted batch retries only the unfinished file.
   await page.evaluate(() => {
@@ -709,11 +838,29 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   await expect(completed).toHaveCount(1);
   await page.getByRole('button', { name: '上传文件' }).click();
 
+  await expect(fileInput).toBeEnabled();
+  // AI modified: hold the upload until its accessible progress is observable, without timing sleeps.
+  await page.evaluate(() => {
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (body) {
+      const file = body instanceof FormData ? body.get('file') : null;
+      if (!(file instanceof File) || file.name !== 'release-notes.txt')
+        return send.call(this, body);
+      XMLHttpRequest.prototype.send = send;
+      window.addEventListener('resume-file-upload', () => send.call(this, body), { once: true });
+      this.upload.dispatchEvent(
+        new ProgressEvent('progress', { lengthComputable: true, loaded: 4, total: 10 }),
+      );
+    };
+  });
   await fileInput.setInputFiles({
     name: 'release-notes.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('Gvueter release notes', 'utf8'),
   });
+  const uploadProgress = uploadDialog.getByRole('progressbar', { name: '正在上传…' });
+  await expect(uploadProgress).toHaveAttribute('aria-valuenow', '40');
+  await page.evaluate(() => window.dispatchEvent(new Event('resume-file-upload')));
   await expect(uploadDialog).toBeHidden();
 
   const uploadedRow = page.locator('tbody tr', { hasText: 'release-notes.txt' });
@@ -764,6 +911,26 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   await page.getByRole('button', { name: '重置', exact: true }).click();
   await expect(completed).toBeVisible();
   await expect(uploadedRow).toHaveCount(0);
+});
+
+// AI modified: private thumbnails reuse the authenticated binary response, not a public file URL.
+test('file thumbnail opens a preview without moving the row', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/files');
+  const row = page.locator('tbody tr', { hasText: 'brand-banner.png' });
+  const image = row.locator('[data-slot="image-thumbnail"] img');
+  await expect(image).toHaveAttribute('src', /^blob:/);
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  const height = await row.evaluate((el) => el.getBoundingClientRect().height);
+  await image.click();
+  const preview = page.getByRole('dialog');
+  await expect(preview.getByRole('img', { name: 'brand-banner.png' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
+  await expect(row.locator('[data-slot="image-thumbnail"] button')).toBeFocused();
+  expect(await row.evaluate((el) => el.getBoundingClientRect().height)).toBe(height);
 });
 
 test('file image preview zooms, rotates and restores the original view', async ({ page }) => {
@@ -1082,4 +1249,40 @@ test('user can open profile center, upload avatar, update display name, and view
   // Switch to Personal Activity tab and verify own audit entries render
   await page.getByRole('tab', { name: '近期活动' }).click();
   await expect(page.getByText('账号登录')).toBeVisible();
+});
+
+test('user editor keeps unsaved input on a remote conflict and reloads only after confirmation', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/users');
+  await page.getByRole('button', { name: '编辑 林微', exact: true }).click();
+  const drawer = page.getByRole('dialog');
+  const field = drawer.getByLabel('姓名', { exact: true });
+  await field.fill('本地修改');
+  // AI modified: another writer changes the same mock user after the editor opens.
+  const status = await page.evaluate(async () => {
+    const { data } = await (await fetch('/_mock/auth/session')).json();
+    return (
+      await fetch('/api/users/demo-operator', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-Auth-Context': data.authContext },
+        body: JSON.stringify({ displayName: '远程修改', email: 'lin.wei@example.com' }),
+      })
+    ).status;
+  });
+  expect(status).toBe(200);
+  await drawer.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(drawer.getByRole('alert')).toContainText('记录已被修改');
+  await expect(field).toHaveValue('本地修改');
+  await drawer.getByRole('button', { name: '载入最新内容' }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: '放弃修改', exact: true })
+    .click();
+  await expect(field).toHaveValue('远程修改');
+  await field.fill('重新编辑');
+  await drawer.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole('button', { name: '编辑 重新编辑', exact: true })).toBeVisible();
 });

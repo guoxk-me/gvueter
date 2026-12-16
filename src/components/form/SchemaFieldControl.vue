@@ -11,12 +11,13 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAppI18n } from '@/locales';
+
 import FormArrayField from './FormArrayField.vue';
-import FormCheckboxGroupField from './FormCheckboxGroupField.vue';
 import FormNumberField from './FormNumberField.vue';
+
 import FormNumberRangeField from './FormNumberRangeField.vue';
 import FormPasswordField from './FormPasswordField.vue';
-import FormRadioGroupField from './FormRadioGroupField.vue';
+
 import FormSelectField from './FormSelectField.vue';
 import type {
   ArrayFieldProps,
@@ -44,6 +45,9 @@ import type {
   UploadFieldProps,
 } from './types';
 
+// AI modified: avoid loading optional controls on every CRUD list.
+const FormRadioGroupField = defineAsyncComponent(() => import('./FormRadioGroupField.vue'));
+const FormCheckboxGroupField = defineAsyncComponent(() => import('./FormCheckboxGroupField.vue'));
 export interface RuntimeFormField {
   readonly name: string;
   readonly label: string;

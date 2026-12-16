@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+export const departmentOptionsSchema = z.object({
+  records: z.array(z.object({ id: z.string(), label: z.string() })),
+  total: z.number(),
+});
 export interface DepartmentLeaderSummary {
   id: string;
   username: string;

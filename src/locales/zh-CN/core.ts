@@ -168,6 +168,7 @@ export default {
       repository: '项目仓库',
       'user-detail': '用户详情',
       detail: '采购单',
+      tasks: '任务中心',
       jobs: '定时任务',
       monitor: '系统监控',
       charts: '趋势与占比',
@@ -190,7 +191,7 @@ export default {
       'audit-logs': '审计日志',
       dicts: '数据字典',
       announcements: '公告管理',
-      files: '文件存储',
+      files: '资源管理',
       settings: '系统设置',
     },
     tabs: {

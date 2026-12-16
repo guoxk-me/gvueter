@@ -245,7 +245,13 @@ export const authHandlers = [
           avatarUrl: body.avatarUrl === undefined ? state.session.user.avatarUrl : body.avatarUrl,
         },
       };
-      syncMockUserProfile(state, state.session.user.username, displayName, email);
+      syncMockUserProfile(
+        state,
+        state.session.user.username,
+        displayName,
+        email,
+        state.session.user.avatarUrl ?? null,
+      );
       return state.session;
     });
     if (updated === 'unauthorized')

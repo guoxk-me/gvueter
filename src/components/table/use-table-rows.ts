@@ -99,11 +99,36 @@ export function useTableRows<T extends object, S extends object, C>(
   function collapseAll() {
     expandedIds.value = new Set();
   }
-  const selectedRows = computed(() =>
+  // AI modified: keep only explicitly checked off-page records for export and batch eligibility.
+  const acrossPages = computed(() =>
+    Boolean(props.selectable && props.selectAcrossPages && props.paginated && !props.getChildren),
+  );
+  const otherPages = shallowRef(new Map<string, { page: number; row: T }>());
+  const pageSelection = computed(() =>
     orderedRecords.value.filter(
       (row) => selection.value[String(rowId(row))] && (props.isRowSelectable?.(row) ?? true),
     ),
   );
+  const pageIds = computed(() => pageSelection.value.map(rowId));
+  const selectedRows = computed(() => {
+    if (!acrossPages.value) return pageSelection.value;
+    const here = new Set(safeRecords.value.map((row) => String(rowId(row))));
+    return [
+      ...Array.from(otherPages.value)
+        .filter(([id, { row }]) => !here.has(id) && (props.isRowSelectable?.(row) ?? true))
+        .map(([, entry]) => entry.row),
+      ...pageSelection.value,
+    ];
+  });
+  function leavePage() {
+    if (!acrossPages.value) return clearSelection();
+    const remaining = new Map(otherPages.value);
+    for (const row of pageSelection.value)
+      remaining.set(String(rowId(row)), { page: request.value.page, row });
+    otherPages.value = remaining;
+    selection.value = Object.fromEntries([...remaining.keys()].map((id) => [id, true]));
+  }
+  watch([acrossPages, () => props.tableId], () => clearSelection(), { flush: 'sync' });
   const selectedIds = computed(() => selectedRows.value.map(rowId));
   // AI modified: derive branch hints and toolbar availability from current legal rows, including hidden descendants.
   const selectedDescendants = computed(() => {
@@ -162,6 +187,12 @@ export function useTableRows<T extends object, S extends object, C>(
     },
   });
   function clearSelection(ids?: readonly (string | number)[]) {
+    if (otherPages.value.size) {
+      const remaining = new Map(otherPages.value);
+      if (!ids) remaining.clear();
+      else for (const id of ids) remaining.delete(String(id));
+      otherPages.value = remaining;
+    }
     if (!ids) {
       selection.value = {};
       return;
@@ -183,6 +214,17 @@ export function useTableRows<T extends object, S extends object, C>(
     }
   });
   function retainSelectedRows() {
+    if (acrossPages.value && otherPages.value.size) {
+      const here = new Set(safeRecords.value.map((row) => String(rowId(row))));
+      otherPages.value = new Map(
+        [...otherPages.value].filter(
+          ([id, entry]) =>
+            entry.page !== request.value.page &&
+            !here.has(id) &&
+            (props.isRowSelectable?.(entry.row) ?? true),
+        ),
+      );
+    }
     selection.value = Object.fromEntries(selectedIds.value.map((id) => [String(id), true]));
   }
   return {
@@ -197,6 +239,9 @@ export function useTableRows<T extends object, S extends object, C>(
     toggleExpanded,
     expandAll,
     collapseAll,
+    acrossPages,
+    pageIds,
+    leavePage,
     selectedRows,
     selectedIds,
     selectedDescendants,

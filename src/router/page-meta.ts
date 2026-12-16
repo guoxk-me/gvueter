@@ -40,6 +40,7 @@ export type PageTitleKey =
   | 'nav.pages.exception-403'
   | 'nav.pages.exception-404'
   | 'nav.pages.exception-500'
+  | 'nav.pages.tasks'
   | 'nav.pages.jobs'
   | 'nav.pages.detail'
   | 'nav.pages.monitor'
@@ -425,6 +426,17 @@ export const shellPages = [
       titleKey: 'nav.pages.files',
       icon: 'files',
       group: 'system',
+      permission: { action: 'manage', subject: 'File' },
+    },
+  },
+  // AI modified: export history is private to the signed-in file manager.
+  {
+    path: '/system/tasks',
+    name: 'tasks',
+    meta: {
+      titleKey: 'nav.pages.tasks',
+      icon: 'jobs',
+      group: 'monitor',
       permission: { action: 'manage', subject: 'File' },
     },
   },

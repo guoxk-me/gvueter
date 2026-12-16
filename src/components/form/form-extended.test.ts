@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { mount, flushPromises } from '@vue/test-utils';
-import { type Component } from 'vue';
+import { shallowRef, type Component } from 'vue';
 import { z } from 'zod';
 import SchemaForm from './SchemaForm.vue';
 import type { FormHandle, TreeOptionNode, UploadedFileItem } from './types';
@@ -217,7 +217,7 @@ test('upload blocks submission while uploading and appends uploaded files', asyn
 
   // While upload is in flight, submit must be blocked with pending error.
   expect(await handle.submit()).toEqual({ status: 'validation-failed' });
-  expect(wrapper.text()).toContain('仍有文件正在上传中');
+  expect(wrapper.text()).toContain('请等待上传完成');
   expect(save).not.toHaveBeenCalled();
 
   // Complete upload -> file appears in list and submit succeeds.
@@ -232,13 +232,23 @@ test('upload blocks submission while uploading and appends uploaded files', asyn
 
 // AI modified: cover concurrent completion and late callbacks after a discarded upload draft.
 test('upload keeps same-tick completions and discards an in-flight upload on reset', async () => {
+  const locked = shallowRef(false);
   const uploads: { signal: AbortSignal; resolve: (file: UploadedFileItem) => void }[] = [];
   const upload = (_file: File, { signal }: { signal: AbortSignal }) =>
     new Promise<UploadedFileItem>((resolve) => uploads.push({ signal, resolve }));
   const save = vi.fn(async (values: unknown) => values);
   const wrapper = form({
     initialValues: { files: [] },
-    fields: [{ name: 'files', label: '附件', control: 'upload', props: { upload } }],
+    fields: [
+      {
+        name: 'files',
+        label: '附件',
+        control: 'upload',
+        disabled: () => locked.value,
+        submitWhenDisabled: true,
+        props: { upload },
+      },
+    ],
     protectReset: false,
     submit: save,
   });
@@ -254,10 +264,18 @@ test('upload keeps same-tick completions and discards an in-flight upload on res
   }
 
   selectFiles('first.txt', 'second.txt');
+  // AI modified: disable the included field before completion, then release its buffered uploads.
+  locked.value = true;
+  await flushPromises();
+  expect((await handle.submit()).status).toBe('validation-failed');
   const firstFile = { id: '1', name: 'first.txt' };
   const secondFile = { id: '2', name: 'second.txt' };
   uploads[0]!.resolve(firstFile);
   uploads[1]!.resolve(secondFile);
+  await flushPromises();
+  expect((await handle.submit()).status).toBe('validation-failed');
+  expect(save).not.toHaveBeenCalled();
+  locked.value = false;
   await flushPromises();
   expect(await handle.submit()).toEqual({
     status: 'success',

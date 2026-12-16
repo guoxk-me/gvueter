@@ -438,13 +438,14 @@ export default {
       },
     },
     complex: {
+      versionHint: '选择历史版本与最新提交对比。本页仅保留最近 10 个版本，刷新后清空。',
       subtitle:
         '覆盖文件上传（Upload）、动态子表单（FieldArray）与 Tiptap 富文本编辑器（RichText）等复杂表单场景。',
       defaults: {
         title: '2026 Q4 架构升级方案',
         contactName: '林安',
-        content:
-          '<h2>升级目标</h2><p>通过 <strong>SchemaForm</strong> 统一管理复杂动态表单、文件上传与富文本编辑。</p>',
+        contentHeading: '升级目标',
+        content: '通过 {component} 统一管理复杂动态表单、文件上传与富文本编辑。',
       },
       groups: {
         basicTitle: '文档与附件',

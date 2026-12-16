@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import VersionHistory from '@/components/history/VersionHistory.vue';
+import { auditHistory } from './audit-history';
 import { PageContainer } from '@/components/layout';
 
 import { formatDateTime } from '@/utils';
@@ -238,6 +240,13 @@ const query = (request: TableRequest<AuditLogSearch, undefined>): TableQuery<Aud
   };
 };
 
+const auditLabels = computed(() =>
+  Object.fromEntries(
+    ['roleCode', 'departmentId', 'enabled', 'permissions', 'parentId', 'leaderUserId'].map(
+      (key) => [key, t('pages.auditFields.' + key)],
+    ),
+  ),
+);
 function formatDetail(detail: Record<string, unknown>): string {
   if (!detail || Object.keys(detail).length === 0) return '{}';
   return JSON.stringify(detail, null, 2);
@@ -267,7 +276,10 @@ function formatDetail(detail: Record<string, unknown>): string {
       :page-size-options="[10, 20, 50]"
     >
       <template #toolbar="{ search, isFetching, error }">
-        <div class="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:basis-full">
+        <!-- AI modified: allow translated toolbar actions to wrap on narrow phones. -->
+        <div
+          class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 max-md:basis-full"
+        >
           <p class="shrink-0 text-sm font-semibold">
             {{
               t(
@@ -354,7 +366,7 @@ function formatDetail(detail: Record<string, unknown>): string {
         <span class="font-mono text-xs text-muted-foreground">{{ row.ipAddress || '—' }}</span>
       </template>
 
-      <template #row-detail="{ row }">
+      <template #row-detail="{ row, rows }">
         <div class="grid grid-cols-1 gap-4 rounded-lg bg-muted/40 p-4 text-xs md:grid-cols-2">
           <dl class="space-y-2">
             <div>
@@ -376,6 +388,12 @@ function formatDetail(detail: Record<string, unknown>): string {
               class="mt-1.5 max-h-40 overflow-auto rounded-md border border-border/60 bg-background p-2.5 font-mono text-[11px] leading-4 text-foreground"
               >{{ formatDetail(row.detail) }}</pre>
           </div>
+          <VersionHistory
+            class="md:col-span-2"
+            partial
+            :versions="auditHistory(row, rows)"
+            :labels="auditLabels"
+          />
         </div>
       </template>
     </DataTable>

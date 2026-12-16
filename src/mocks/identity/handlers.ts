@@ -1,3 +1,4 @@
+import { backgroundTaskHandlers } from './background-tasks';
 import { mockJobHandlers } from './jobs';
 import { settingsHandlers } from './settings';
 import { auditLogsStore } from './state';
@@ -16,6 +17,7 @@ export {
 
 // AI modified: handlers in every domain operate on the same demo directory.
 export const identityHandlers = [
+  ...backgroundTaskHandlers,
   ...settingsHandlers,
   ...mockJobHandlers((entry) => auditLogsStore.unshift(entry)),
   ...authSessionsHandlers,

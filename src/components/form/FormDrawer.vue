@@ -40,6 +40,7 @@ const props = withDefaults(
     description?: string;
     side?: SheetSide;
     blocked?: boolean;
+    checkForChanges?: boolean;
     columns?: FormColumns;
     groups?: readonly FormGroup[];
     rules?: readonly FormCrossRule<T>[];
@@ -66,6 +67,8 @@ const {
   isOpen,
   isLoading,
   initialValues,
+  hasConflict,
+  reloadLatest,
   loadError,
   sessionKey,
   formRef,
@@ -84,6 +87,7 @@ const {
 } = useFormContainer<T, F, C, R>({
   open: () => props.open,
   context: () => props.context,
+  checkForChanges: () => Boolean(props.checkForChanges),
   load: (ctx) => props.load(ctx),
   submit: (values, ctx) => props.submit(values, ctx),
   confirmation,
@@ -138,6 +142,7 @@ defineExpose({
         </div>
         <SchemaForm
           protect-navigation
+          save-shortcut
           v-else-if="initialValues"
           :key="sessionKey"
           :ref="(instance: unknown) => (formRef = instance as FormHandle<R> | null)"
@@ -148,13 +153,21 @@ defineExpose({
           :rules="rules"
           :submit="save"
           :active="isOpen"
-          :blocked="blocked"
+          :blocked="blocked || hasConflict"
           @saved="saved"
         >
           <template v-for="name in fieldSlotNames" #[name]="scope"
             ><slot :name="name" v-bind="scope"
           /></template>
         </SchemaForm>
+        <Button
+          v-if="hasConflict"
+          type="button"
+          variant="outline"
+          :disabled="isSubmitting"
+          @click="reloadLatest"
+          >{{ t('form.reloadLatest') }}</Button
+        >
         <p v-if="blocked" role="status" class="text-muted-foreground text-sm">
           {{ t('form.blockedNotice') }}
         </p>

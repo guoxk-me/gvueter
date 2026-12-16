@@ -507,6 +507,22 @@ export const auditLogsStore: AuditLogRecord[] = [
     detail: { remember: false },
     createdAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
   },
+  // AI modified: provide two comparable snapshots for the audit detail example.
+  {
+    id: 'audit-user-edit',
+    actorUserId: 'admin',
+    actorUsername: 'admin',
+    actorDisplayName: '系统管理员',
+    action: 'admin.user_updated',
+    targetType: 'user',
+    targetId: 'demo-operator',
+    targetLabel: '林微 (lin.wei)',
+    status: 'success',
+    ipAddress: '127.0.0.1',
+    userAgent: 'Mozilla/5.0',
+    detail: { roleCode: 'operator', enabled: true },
+    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+  },
   {
     id: 'audit-2',
     actorUserId: 'admin',
@@ -519,7 +535,7 @@ export const auditLogsStore: AuditLogRecord[] = [
     status: 'success',
     ipAddress: '127.0.0.1',
     userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0',
-    detail: { roleCode: 'operator', enabled: true },
+    detail: { roleCode: 'operator', enabled: false },
     createdAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
   },
   {
@@ -753,11 +769,14 @@ export function syncMockUserProfile(
   username: string,
   displayName: string,
   email: string | null,
+  avatarUrl: string | null,
 ) {
   const index = usersStore.findIndex((user) => user.username === username);
   if (index === -1) return;
   usersStore[index] = {
     ...usersStore[index]!,
+    // AI modified: keep the directory used by file references consistent with profile edits.
+    avatarUrl,
     displayName,
     email,
     updatedAt: nowIso(),

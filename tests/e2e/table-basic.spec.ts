@@ -94,7 +94,9 @@ test('keyword drafts wait for submission and search supports name owner ID white
   await expect(page.locator('tbody tr').filter({ hasText: '客户服务平台' })).toHaveCount(6);
   await search(page, '林安');
   await expectPage(page, 9, 1, 9);
-  await expect(page.getByRole('cell', { name: '林安', exact: true })).toHaveCount(9);
+  await expect(
+    page.locator('td[data-column="owner"]').getByText('林安', { exact: true }),
+  ).toHaveCount(9);
   await search(page, '  prj-004  ');
   await expectPage(page, 1, 1, 1);
   await expect(page.getByText('PRJ-004', { exact: true })).toBeVisible();
@@ -112,7 +114,7 @@ test('combined filters reset page and recover from zero matches and reset drafts
 }) => {
   await nextPage(page).click();
   await expectPage(page, 36, 2, 10);
-  await page.getByRole('switch').check();
+  await page.getByRole('switch', { name: '仅显示进行中的项目' }).check();
   await search(page, '许言');
   await expectPage(page, 0, 1, 0);
   await expect(page.getByText('暂无结果', { exact: true })).toBeVisible();
@@ -125,8 +127,8 @@ test('combined filters reset page and recover from zero matches and reset drafts
   await page.getByRole('button', { name: '重置', exact: true }).click();
   await expectPage(page, 36, 1, 10);
   await expect(page.getByLabel('项目关键词', { exact: true })).toHaveValue('');
-  await expect(page.getByRole('switch')).not.toBeChecked();
-  await page.getByRole('switch').check();
+  await expect(page.getByRole('switch', { name: '仅显示进行中的项目' })).not.toBeChecked();
+  await page.getByRole('switch', { name: '仅显示进行中的项目' }).check();
   await search(page, '');
   await expectPage(page, 27, 1, 10);
   await nextPage(page).click();
@@ -254,7 +256,9 @@ for (const width of [320, 390]) {
       'height',
       '44px',
     );
-    expect((await page.getByRole('switch').boundingBox())!.height).toBeLessThan(24);
+    expect(
+      (await page.getByRole('switch', { name: '仅显示进行中的项目' }).boundingBox())!.height,
+    ).toBeLessThan(24);
     await nextPage(page).click();
     await expectPage(page, 36, 2, 10);
     await previousPage(page).click();
@@ -418,7 +422,7 @@ for (const width of [320, 390, 1440]) {
 test('editing filters leaves rows unchanged until query and keeps the page free of demo controls', async ({
   page,
 }) => {
-  await page.getByRole('switch').check();
+  await page.getByRole('switch', { name: '仅显示进行中的项目' }).check();
   await expectPage(page, 36, 1, 10);
   await expect(page.getByText('条件已修改，查询后生效')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '查看状态示例' })).toHaveCount(0);
@@ -431,7 +435,7 @@ test('query controls and switch labels align on desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1512, height: 900 });
   const input = (await page.getByLabel('项目关键词', { exact: true }).boundingBox())!;
   const query = (await page.getByRole('button', { name: '查询', exact: true }).boundingBox())!;
-  const toggle = (await page.getByRole('switch').boundingBox())!;
+  const toggle = (await page.getByRole('switch', { name: '仅显示进行中的项目' }).boundingBox())!;
   const labels = await page
     .locator('form [data-slot="field-label"]')
     .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().y));
@@ -469,7 +473,7 @@ test('column settings persist, preserve selection and reset only this table', as
 test('CSV downloads contain the selected scope, visible columns and applied search', async ({
   page,
 }) => {
-  await page.getByRole('switch').check();
+  await page.getByRole('switch', { name: '仅显示进行中的项目' }).check();
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expectPage(page, 27, 1, 10);
   await page.getByRole('button', { name: '跳转页码' }).click();
@@ -748,4 +752,90 @@ test('Excel export preserves visible columns and long text cells across pages', 
   expect(rows).toHaveLength(38);
   expect(rows[0]).toEqual(['项目名称', '负责人', '所属团队', '状态', '最近更新']);
   expect(rows[1]?.[1]).toBe(longId);
+});
+
+test('saved filters use the applied query and persist across reloads', async ({ page }) => {
+  await search(page, 'PRJ-01');
+  await expectPage(page, 10, 1, 10);
+  const field = page.getByLabel('项目关键词', { exact: true });
+  await field.fill('unsent');
+  const trigger = page.getByRole('button', { name: '筛选方案' });
+  await trigger.click();
+  await page.getByLabel('方案名称').fill('第二组');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await page.reload();
+  await trigger.click();
+  await page.getByRole('button', { name: '第二组', exact: true }).click();
+  await expectPage(page, 10, 1, 10);
+  await expect(field).toHaveValue('PRJ-01');
+  await trigger.click();
+  await page.getByRole('button', { name: '删除 第二组' }).click();
+  await expect(page.getByRole('button', { name: '第二组', exact: true })).toHaveCount(0);
+});
+
+test('cross-page selection keeps page checkboxes independent and clears on filter change', async ({
+  page,
+}) => {
+  await page.getByRole('switch', { name: '跨页选择' }).click();
+  const first = page.getByRole('checkbox', { name: '选择 PRJ-001', exact: true });
+  await first.check();
+  await nextPage(page).click();
+  await expectPage(page, 36, 2, 10);
+  const all = page.getByRole('checkbox', { name: '选择当前页', exact: true });
+  await expect(all).toHaveAttribute('aria-checked', 'false');
+  await all.check();
+  await expect(page.getByText('已选择 11 项（跨页选择）')).toBeVisible();
+  await all.uncheck();
+  await previousPage(page).click();
+  await expect(first).toBeChecked();
+  await search(page, 'PRJ-001');
+  await expectPage(page, 1, 1, 1);
+  await expect(first).not.toBeChecked();
+});
+// AI modified: simulate a failed write and remount the cell through real pagination.
+test('inline owner edit survives a failed save and paging before retry', async ({ page }) => {
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, content) {
+      if (key.startsWith('gvueter:owners:')) {
+        Storage.prototype.setItem = write;
+        throw new Error('save interrupted');
+      }
+      return write.call(this, key, content);
+    };
+  });
+  const owner = page.locator('tr[data-row-id="PRJ-001"] [data-slot="inline-editor"]');
+  await owner.getByRole('button').click();
+  await owner.getByRole('textbox').fill('待保存负责人');
+  await owner.getByRole('textbox').press('Enter');
+  await expect(owner.getByRole('alert')).toHaveText('save interrupted');
+  await nextPage(page).click();
+  await expectPage(page, 36, 2, 10);
+  await expect(owner).toHaveCount(0);
+  await previousPage(page).click();
+  await expect(owner.getByRole('textbox')).toHaveValue('待保存负责人');
+  await expect(owner.getByRole('alert')).toHaveText('save interrupted');
+  await owner.getByRole('textbox').press('Enter');
+  await expect(owner).toHaveText('待保存负责人');
+});
+
+test('inline owner edit persists and record navigation crosses a page without moving the list', async ({
+  page,
+}) => {
+  const owner = page.locator('tr[data-row-id="PRJ-001"] [data-slot="inline-editor"]');
+  await owner.getByRole('button').click();
+  await owner.getByRole('textbox').fill('新负责人');
+  await owner.getByRole('textbox').press('Enter');
+  await expect(owner).toHaveText('新负责人');
+  await page.reload();
+  await expect(owner).toHaveText('新负责人');
+  await page.getByRole('button', { name: '审批流程优化 · 第 2 期', exact: true }).click();
+  const details = page.getByRole('dialog', { name: '记录详情' });
+  await expect(details).toContainText('PRJ-010');
+  await details.getByRole('button', { name: '下一条' }).click();
+  await expect(details).toContainText('PRJ-011');
+  await details.getByRole('button', { name: '上一条' }).click();
+  await expect(details).toContainText('PRJ-010');
+  await page.keyboard.press('Escape');
+  await expectPage(page, 36, 1, 10);
 });

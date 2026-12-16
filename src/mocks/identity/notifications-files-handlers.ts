@@ -22,6 +22,21 @@ import {
   scopeDenied,
 } from './state';
 
+// AI modified: derive usage on every read so saves and unlinks immediately affect deletion.
+function sources(file: StoredFile) {
+  // AI modified: copied absolute links and cache suffixes must protect the same file.
+  const referencesFile = (url?: string | null) =>
+    url
+      ?.replace(/^https?:\/\/[^/?#]+/i, '')
+      .split(/[?#]/)[0]
+      ?.toLowerCase() === file.url.toLowerCase();
+  const rows = usersStore
+    .filter((user) => referencesFile(user.avatarUrl))
+    .map((user) => ({ kind: 'avatar', sourceId: user.id, label: user.displayName }));
+  if (referencesFile(readMockSettings().site.logoUrl))
+    rows.push({ kind: 'logo', sourceId: 'site', label: '' });
+  return rows;
+}
 export const notificationsFilesHandlers = [
   http.get('/api/notifications/unread-count', async ({ request }) => {
     const user = await checkMockSession(request);
@@ -288,6 +303,33 @@ export const notificationsFilesHandlers = [
 
   // --- Files Storage ---
 
+  http.get('/api/files/summary', async ({ request }) => {
+    const denied = await mockAccess(request, 'File', 'manage');
+    if (denied) return denied;
+    const scope = await scopeForSession();
+    const files = filesStore.filter((file) => scope.owns(file.uploaderId));
+    return HttpResponse.json({
+      data: {
+        total: files.length,
+        bytes: files.reduce((sum, file) => sum + file.sizeBytes, 0),
+        unused: files.filter((file) => !sources(file).length).length,
+      },
+    });
+  }),
+  http.get('/api/files/:id/references', async ({ request, params }) => {
+    const actor = await checkMockSession(request, 'File', 'manage');
+    if (actor instanceof Response) return actor;
+    const scope = await scopeForSession();
+    const file = filesStore.find((row) => row.id === params.id && scope.owns(row.uploaderId));
+    if (!file) return scopeDenied();
+    return HttpResponse.json({
+      data: sources(file).map((source) =>
+        source.kind === 'avatar' && !actor.isSuperAdmin && actor.id !== source.sourceId
+          ? { kind: 'avatar', sourceId: '', label: '' }
+          : source,
+      ),
+    });
+  }),
   http.get('/api/files', async ({ request }) => {
     const scope = await scopeForSession();
     const denial = await mockAccess(request, 'File', 'manage');
@@ -299,9 +341,21 @@ export const notificationsFilesHandlers = [
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
     const pageSize = Math.max(1, Number(url.searchParams.get('pageSize') ?? 20) || 20);
 
+    const kind = url.searchParams.get('kind');
+    const usage = url.searchParams.get('usage');
+    const id = url.searchParams.get('id');
     const filtered = filesStore.filter((item) => {
       if (!scope.owns(item.uploaderId)) return false;
       if (category && item.category !== category) return false;
+      if (id && item.id !== id) return false;
+      if (usage && (usage === 'used') !== !!sources(item).length) return false;
+      if (
+        kind &&
+        (kind === 'document'
+          ? !/^(text\/|application\/(pdf|json|vnd.openxmlformats))/.test(item.mimeType)
+          : !item.mimeType.startsWith(kind + '/'))
+      )
+        return false;
       if (mimePrefix && !item.mimeType.toLowerCase().startsWith(mimePrefix)) return false;
       if (
         keyword &&
@@ -317,7 +371,9 @@ export const notificationsFilesHandlers = [
     const start = (page - 1) * pageSize;
     return HttpResponse.json({
       data: {
-        records: filtered.slice(start, start + pageSize),
+        records: filtered
+          .slice(start, start + pageSize)
+          .map((file) => ({ ...file, referenceCount: sources(file).length })),
         total: filtered.length,
       },
     });
@@ -409,6 +465,7 @@ export const notificationsFilesHandlers = [
     const index = filesStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'FILE_NOT_FOUND', '文件不存在');
     if (!scope.owns(filesStore[index]!.uploaderId)) return scopeDenied();
+    if (sources(filesStore[index]!).length) return fail(409, 'FILE_IN_USE', '资源已被引用');
     filesStore.splice(index, 1);
     fileBlobsStore.delete(String(params.id));
     return HttpResponse.json({ data: { deleted: true } });

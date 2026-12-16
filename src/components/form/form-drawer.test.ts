@@ -87,3 +87,34 @@ test('FormDrawer protects unsaved drafts on close and supports retry after load 
   expect(await closing).toEqual({ status: 'cancelled' });
   expect(document.querySelector('input')?.value).toBe('edited');
 });
+
+test('editing a changed resource stops the write and requires confirmation before reloading', async () => {
+  const load = vi.fn().mockResolvedValueOnce({ name: 'old' }).mockResolvedValue({ name: 'latest' });
+  const { wrapper, handle, submit } = fixture(load);
+  await wrapper.setProps({ checkForChanges: true });
+  await flushPromises();
+  const input = document.querySelector('input')!;
+  input.value = 'mine';
+  input.dispatchEvent(new Event('input'));
+  await flushPromises();
+  expect((await handle.submit()).status).toBe('not-executed');
+  await flushPromises();
+  expect(submit).not.toHaveBeenCalled();
+  expect(input.value).toBe('mine');
+  expect(document.body.textContent).toContain('记录已被修改');
+  const click = async (label: string) => {
+    [...document.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === label)!
+      .click();
+    await flushPromises();
+  };
+  await click('载入最新内容');
+  await click('继续编辑');
+  expect(input.value).toBe('mine');
+  await click('载入最新内容');
+  await click('放弃修改');
+  expect(document.querySelector('input')?.value).toBe('latest');
+  expect(handle.isDirty).toBe(false);
+  expect((await handle.submit()).status).toBe('success');
+  expect(submit).toHaveBeenCalledTimes(1);
+});

@@ -1,33 +1,31 @@
 <script lang="ts">
-import type { RoutePermission } from '@/auth/permissions';
 export interface QuickEntry {
   to: string;
   titleKey: string;
   descriptionKey?: string;
   icon: 'form' | 'table' | 'users' | 'roles' | 'components';
-  permission?: RoutePermission;
 }
 </script>
 <script setup lang="ts">
 import { RouterLink } from 'vue-router';
 import { ArrowUpRight, Blocks, FileText, ShieldCheck, Table2, UsersRound } from '@lucide/vue';
 import { useAppI18n } from '@/locales';
-defineProps<{ entries: readonly QuickEntry[] }>();
+defineProps<{ title?: string; subtitle?: string; entries: readonly QuickEntry[] }>();
 const { t } = useAppI18n();
 </script>
 
 <template>
   <section
     class="rounded-xl border border-border/60 bg-card p-5"
-    :aria-label="t('pages.home.shortcuts.title')"
+    :aria-label="title ?? t('pages.home.shortcuts.title')"
   >
     <div class="mb-4 flex items-center justify-between gap-2">
       <div>
         <h3 class="text-sm font-semibold text-foreground">
-          {{ t('pages.home.shortcuts.title') }}
+          {{ title ?? t('pages.home.shortcuts.title') }}
         </h3>
         <p class="mt-0.5 text-xs text-muted-foreground">
-          {{ t('pages.home.shortcuts.subtitle') }}
+          {{ subtitle ?? t('pages.home.shortcuts.subtitle') }}
         </p>
       </div>
     </div>

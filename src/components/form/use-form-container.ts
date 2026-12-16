@@ -1,7 +1,8 @@
 // AI modified: shared editing container lifecycle for FormDialog and FormDrawer.
 import { computed, onBeforeUnmount, readonly, shallowRef, watch, type Ref } from 'vue';
 import { useTabModal } from '@/composables/use-tab-lifecycle';
-import { copySnapshot } from '@/composables/state-snapshot';
+import { ApiError } from '@/http/api-error';
+import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { useAppI18n } from '@/locales';
 import type {
   EditorContext,
@@ -25,6 +26,7 @@ interface FormContainerOptions<
 > {
   open: () => boolean;
   context: () => C;
+  checkForChanges: () => boolean;
   load: (context: C) => T | Promise<T>;
   submit: (values: SubmitValues<T, F>, context: C) => R | Promise<R>;
   confirmation: Readonly<Ref<DiscardConfirmation | null>>;
@@ -44,6 +46,7 @@ export function useFormContainer<
   const isLoading = shallowRef(false);
   const initialValues = shallowRef<T>();
   const openedContext = shallowRef<C>();
+  const hasConflict = shallowRef(false);
   const loadError = shallowRef('');
   const epoch = shallowRef(0);
   const sessionKey = shallowRef(0);
@@ -58,6 +61,7 @@ export function useFormContainer<
 
   async function initialize() {
     const current = ++epoch.value;
+    hasConflict.value = false;
     sessionKey.value++;
     isLoading.value = true;
     loadError.value = '';
@@ -94,7 +98,35 @@ export function useFormContainer<
   }
 
   async function save(values: SubmitValues<T, F>): Promise<R> {
-    return options.submit(values, copySnapshot(openedContext.value as C));
+    const context = copySnapshot(openedContext.value as C);
+    const current = epoch.value;
+    // AI modified: compare the editable snapshot, leaving the draft intact on conflict or read failure.
+    try {
+      if (context.mode === 'edit' && options.checkForChanges()) {
+        const latest = await options.load(context);
+        if (!alive || current !== epoch.value || !isOpen.value)
+          throw new ApiError({ kind: 'cancelled', message: t('form.loadFailed') });
+        if (snapshotKey(latest) !== snapshotKey(initialValues.value))
+          throw new ApiError({
+            kind: 'not-executed',
+            message: t('form.conflict'),
+            code: 'EDIT_CONFLICT',
+          });
+      }
+      return await options.submit(values, context);
+    } catch (cause) {
+      if (cause instanceof ApiError && (cause.status === 412 || cause.code === 'EDIT_CONFLICT')) {
+        hasConflict.value = true;
+        throw new ApiError({ kind: 'not-executed', message: t('form.conflict') });
+      }
+      throw cause;
+    }
+  }
+  async function reloadLatest() {
+    const current = epoch.value;
+    if (!hasConflict.value || isSubmitting.value || !(await options.confirmation.value?.ask()))
+      return;
+    if (alive && isOpen.value && current === epoch.value && !isSubmitting.value) await initialize();
   }
 
   function saved(record: R) {
@@ -149,6 +181,8 @@ export function useFormContainer<
     isOpen,
     isLoading: readonly(isLoading),
     initialValues,
+    hasConflict,
+    reloadLatest,
     loadError: readonly(loadError),
     sessionKey: readonly(sessionKey),
     formRef,

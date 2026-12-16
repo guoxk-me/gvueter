@@ -7,7 +7,13 @@ import type { TreeOptionNode, SelectOptionValue } from './types';
 import { isObjectArray, isNumberRange, isDateTimeRange } from './schema-field-values';
 import type { RuntimeFormField } from './SchemaFieldControl.vue';
 export function useSchemaFormFields<T extends object>(
-  props: { active: boolean; fields: readonly FormField<T>[]; rules?: readonly FormCrossRule<T>[] },
+  props: {
+    displayFields?: readonly string[];
+    validateAllSteps?: boolean;
+    active: boolean;
+    fields: readonly FormField<T>[];
+    rules?: readonly FormCrossRule<T>[];
+  },
   values: Readonly<Ref<T>>,
   isSubmitting: Readonly<Ref<boolean>>,
   revision: () => number,
@@ -33,7 +39,15 @@ export function useSchemaFormFields<T extends object>(
     );
   }
   function participates(field: FormField<T>) {
-    return !state(field.hidden) && !state(field.disabled) && !state(field.readonly);
+    // AI modified: intermediate steps validate their own fields, final confirmation checks all steps.
+    return (
+      (!props.displayFields ||
+        props.validateAllSteps ||
+        props.displayFields.includes(field.name)) &&
+      !state(field.hidden) &&
+      !state(field.disabled) &&
+      !state(field.readonly)
+    );
   }
   function shouldRunCrossRule(rule: FormCrossRule<T>): boolean {
     const targetField = props.fields.find((field) => field.name === rule.target);
@@ -226,7 +240,16 @@ export function useSchemaFormFields<T extends object>(
       // AI modified: errors belonging to removed schema fields cannot block a valid submission.
       props.fields.every((field) => !errors.value[field.name]?.length) &&
       Object.values(crossErrors.value).every((messages) => !messages.length) &&
-      !props.fields.some((field) => participates(field) && drafts.value.has(field.name))
+      !props.fields.some((field) => {
+        if (!drafts.value.has(field.name)) return false;
+        // AI modified: an included upload must finish committing even if editing is locked.
+        if (field.control === 'upload')
+          return (
+            (!state(field.hidden) || field.submitWhenHidden) &&
+            (!state(field.disabled) || field.submitWhenDisabled)
+          );
+        return participates(field);
+      })
     );
   }
   watch(

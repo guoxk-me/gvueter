@@ -15,6 +15,31 @@ import {
 } from './state';
 
 export const departmentsHandlers = [
+  http.get('/api/departments/options', async ({ request }) => {
+    const denied = await mockAccess(request, 'Department', 'read');
+    if (denied) return denied;
+    const tree = buildMockDepartmentTree(false, await scopeForSession());
+    const params = new URL(request.url).searchParams;
+    const keyword = params.get('keyword')?.trim().toLowerCase() ?? '';
+    const page = Number(params.get('page')) || 1,
+      size = Number(params.get('pageSize')) || 10;
+    const records: { id: string; label: string }[] = [];
+    function visit(nodes: typeof tree) {
+      for (const node of nodes) {
+        if (
+          node.id === keyword ||
+          node.name.toLowerCase().includes(keyword) ||
+          node.code.toLowerCase().includes(keyword)
+        )
+          records.push({ id: node.id, label: node.name });
+        visit(node.children);
+      }
+    }
+    visit(tree);
+    return HttpResponse.json({
+      data: { records: records.slice((page - 1) * size, page * size), total: records.length },
+    });
+  }),
   http.get('/api/departments/tree', async ({ request }) => {
     const denial = await mockAccess(request);
     if (denial) return denial;

@@ -1,4 +1,37 @@
 export default {
+  auditFields: {
+    roleCode: 'Role code',
+    departmentId: 'Department ID',
+    enabled: 'Enabled',
+    permissions: 'Permissions',
+    parentId: 'Parent department ID',
+    leaderUserId: 'Leader ID',
+  },
+  history: {
+    title: 'Version comparison',
+    initial: 'Initial proposal',
+    compare: 'Select a previous version to compare with the latest.',
+    partial:
+      'Only fields recorded in both successful actions on this page for the same record are compared.',
+    before: 'Before',
+    after: 'After',
+    absent: 'Not set',
+    unchanged: 'No fields changed',
+  },
+  workspace: {
+    customize: 'Customize workspace',
+    trend: 'Trends',
+    recent: 'Recent activity',
+    usage: 'Resource usage',
+    size: 'Storage used',
+    count: 'Total files',
+    unused: 'Unreferenced',
+    reset: 'Restore defaults',
+    sessions: 'Devices',
+    notices: 'Unread notifications',
+    shortcuts: 'Quick actions',
+    account: 'Account details',
+  },
   home: {
     welcomeRegion: 'Welcome overview',
     metricsRegion: 'Key metrics',
@@ -219,7 +252,7 @@ export default {
       mustChangePassword: 'Password reset required',
       search: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Search username, name, or email',
+        keywordPlaceholder: 'Username, name, email',
         role: 'Role',
         rolePlaceholder: 'All roles',
         department: 'Department',
@@ -296,7 +329,7 @@ export default {
       noPermissions: 'No permissions',
       search: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Search role name, code, or description',
+        keywordPlaceholder: 'Name, code or notes',
       },
       columns: {
         name: 'Role',
@@ -346,7 +379,7 @@ export default {
       title: 'Online sessions',
       search: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Search username, name, role, IP, or device',
+        keywordPlaceholder: 'User, role, IP, device',
       },
       columns: {
         user: 'User',
@@ -382,7 +415,7 @@ export default {
       statusFailure: 'Failed',
       search: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Search actor, target, or IP',
+        keywordPlaceholder: 'Actor, target or IP',
         action: 'Action',
         actionPlaceholder: 'All actions',
         status: 'Result',
@@ -468,7 +501,7 @@ export default {
       },
       itemSearch: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Search label, value, or note',
+        keywordPlaceholder: 'Label, value or note',
         enabledOnly: 'Enabled only',
       },
       columns: {
@@ -553,7 +586,7 @@ export default {
       },
       search: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Search announcement title or content',
+        keywordPlaceholder: 'Title or content',
         category: 'Category',
         categoryPlaceholder: 'All categories',
       },
@@ -596,6 +629,48 @@ export default {
         contentMax: 'Content must be at most 5000 characters.',
       },
     },
+    resources: {
+      grid: 'Grid',
+      list: 'List',
+      type: 'Media type',
+      audio: 'Audio',
+      video: 'Video',
+      usage: 'Usage',
+      used: 'In use',
+      unused: 'Unused',
+      refs: 'References',
+      avatar: 'User avatar',
+      logo: 'Site logo',
+      clean: 'Delete unused files',
+      summary: '{total} files · {bytes} used · {unused} unused',
+      export: 'Export inventory',
+      task: 'Resource inventory export',
+      status: 'Status',
+      progress: 'Progress',
+      queued: 'Queued',
+      running: 'Running',
+      completed: 'Completed',
+      failed: 'Failed',
+      cancelled: 'Cancelled',
+      taskHint: 'Latest 50 tasks. Up to 10,000 records per export. Results expire after 7 days.',
+      choose: 'Select records',
+      apply: 'Use selection',
+      prev: 'Previous',
+      next: 'Next',
+      search: 'Search records',
+      missing: 'Record not found',
+      labelFailed: 'Failed to load selected records',
+      hidden: 'Restricted record',
+      empty: 'No records',
+      issue: 'Operation failed. Please retry.',
+      unknownUsage: 'Usage unknown',
+      removeBlocked: 'Remove disabled selections ({count})',
+      uploadConfirmed:
+        'Upload confirmed. Choose any files that were not selected automatically from the library.',
+      pickFile: 'Choose from library',
+      selected: '{count} selected',
+      all: 'All',
+    },
     files: {
       uploadButton: 'Upload file',
       uploadDialogTitle: 'Upload files',
@@ -637,7 +712,7 @@ export default {
       },
       search: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Search filename, MIME type, or uploader',
+        keywordPlaceholder: 'File, type or uploader',
         category: 'Category',
         categoryPlaceholder: 'All categories',
       },
@@ -677,7 +752,7 @@ export default {
       directMembersOf: 'Direct members of "{name}"',
       membersSearch: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Search member name, username, or email',
+        keywordPlaceholder: 'Name, user or email',
       },
       actions: {
         createRoot: 'New dept',
@@ -764,7 +839,7 @@ export default {
   notifications: {
     search: {
       keyword: 'Keyword',
-      keywordPlaceholder: 'Search notification title or content',
+      keywordPlaceholder: 'Title or content',
       status: 'Read status',
       category: 'Category',
       categoryPlaceholder: 'All categories',

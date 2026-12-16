@@ -4,6 +4,7 @@ import { toast } from 'vue-sonner';
 import { useQuery } from '@tanstack/vue-query';
 import { settingsQueryKeys, getPublicSettings } from '@/api/settings';
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import { FileUploadTrigger } from '@/components/ui/file-upload';
 import {
   Dialog,
@@ -14,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAppI18n } from '@/locales';
-import { confirmWrite, writeFingerprint } from '@/query/confirmed-write';
+import { confirmWrite, uploadFingerprint } from '@/query/confirmed-write';
 import { hasWriteReceipt } from '@/api/auth';
 import { useQueryRuntime } from '@/query/runtime';
 import { filesQueryKeys, uploadStoredFile } from '@/api/files';
@@ -88,8 +89,7 @@ async function handleFilesSelected(files: File[]) {
       await confirmWrite(
         runtime,
         'upload-file',
-        async () =>
-          writeFingerprint(JSON.stringify([file.name, file.type, await writeFingerprint(file)])),
+        () => uploadFingerprint(file),
         (operationId) =>
           uploadStoredFile(file, {
             operationId,
@@ -198,12 +198,11 @@ async function handleFilesSelected(files: File[]) {
             <span>{{ t('pages.system.files.uploading') }}</span>
             <span class="font-mono">{{ uploadProgress }}%</span>
           </div>
-          <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              class="h-full bg-primary transition-all duration-150"
-              :style="{ width: `${uploadProgress}%` }"
-            />
-          </div>
+          <Progress
+            :aria-label="t('pages.system.files.uploading')"
+            :model-value="uploadProgress"
+            class="h-1.5"
+          />
         </div>
       </div>
       <DialogFooter>

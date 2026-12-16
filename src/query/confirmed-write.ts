@@ -16,12 +16,17 @@ export async function writeFingerprint(content: string | Blob): Promise<string> 
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+// AI modified: both upload entry points must resume the same account's receipt.
+export async function uploadFingerprint(file: File) {
+  return writeFingerprint(JSON.stringify([file.name, file.type, await writeFingerprint(file)]));
+}
+
 // AI modified: repeated explicit submissions recover the same receipt across a lost response or page reload.
-export async function confirmWrite(
+export async function confirmWrite<T>(
   runtime: QueryRuntime,
   resource: string,
   fingerprint: () => Promise<string>,
-  write: (operationId: string, context: string) => Promise<unknown>,
+  write: (operationId: string, context: string) => Promise<T>,
   verify: (operationId: string, context: string) => Promise<boolean>,
 ) {
   const generation = runtime.generation.value;
@@ -49,8 +54,10 @@ export async function confirmWrite(
   ) {
     throw new ApiError({ kind: 'not-executed', message: t('query.registerFailed') });
   }
+  // AI modified: a receipt alone confirms success but cannot supply the stored file ID.
+  let saved: T | undefined;
   try {
-    await write(operationId, identity.context);
+    saved = await write(operationId, identity.context);
   } catch (error) {
     if (generation !== runtime.generation.value) throw error;
     if (isDefiniteRejection(error)) {
@@ -75,4 +82,5 @@ export async function confirmWrite(
   if (generation !== runtime.generation.value)
     throw new ApiError({ kind: 'not-executed', message: t('query.identityInvalidated') });
   runtime.operations.remove(operationId);
+  return saved;
 }

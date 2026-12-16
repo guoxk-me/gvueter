@@ -1,9 +1,17 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { usePendingRecovery } from './use-pending-recovery';
-import RecoverAccountDialog from './RecoverAccountDialog.vue';
+
 import { PinInput, PinInputGroup, PinInputSlot } from '@/components/ui/pin-input';
-import { computed, watch, nextTick, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue';
+import {
+  defineAsyncComponent,
+  computed,
+  watch,
+  nextTick,
+  onBeforeUnmount,
+  shallowRef,
+  useTemplateRef,
+} from 'vue';
 
 import { FieldGroup, Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
@@ -30,6 +38,9 @@ const session = useSession();
 const username = shallowRef('');
 const recovery = usePendingRecovery();
 const rejectedRecoveryUser = shallowRef('');
+// AI modified: load recovery only on first use, then preserve its closing transition.
+const RecoverAccountDialog = defineAsyncComponent(() => import('./RecoverAccountDialog.vue'));
+const hasOpenedRecovery = shallowRef(false);
 const isRecoveryOpen = shallowRef(false);
 const needsOtp = shallowRef(false);
 const otpDigits = shallowRef<string[]>([]);
@@ -285,6 +296,7 @@ async function submitLogin() {
               class="h-auto p-0"
               @click="
                 isHelpOpen = false;
+                hasOpenedRecovery = true;
                 isRecoveryOpen = true;
               "
               >{{ t('auth.factors.useRecovery') }}</Button
@@ -336,6 +348,7 @@ async function submitLogin() {
     </section>
   </form>
   <RecoverAccountDialog
+    v-if="hasOpenedRecovery"
     v-model:open="isRecoveryOpen"
     :initial-username="username"
     :recovery="recovery"

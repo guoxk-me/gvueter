@@ -1,13 +1,12 @@
 import { reactive } from 'vue';
 import brandDefaults from './brand-defaults.json';
 import type { PublicSiteSettings } from '../types/system-settings';
-const defaultLogo = import.meta.env.BASE_URL + 'logo.svg';
+const defaultLogo = import.meta.env.BASE_URL + brandDefaults.logoFile;
 export const siteSettingsEventKey = 'gvueter.site-settings-changed.v1';
 export const appBrand = reactive({
   // AI modified: the workspace and demo share the brand selected during initialization.
   ...brandDefaults,
   logoUrl: defaultLogo,
-  description: '',
   footer: '',
   watermarkEnabled: false,
   watermarkText: '',

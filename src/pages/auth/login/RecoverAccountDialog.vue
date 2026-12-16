@@ -36,11 +36,15 @@ const isSaving = ref(false);
 const account = computed(() => username.value.trim());
 const needsVerification = computed(() => !isSaving.value && props.recovery.has(account.value));
 // AI modified: open a fresh form on each attempt so hidden recovery credentials cannot reappear.
-watch(open, (visible) => {
-  if (!visible) return;
-  username.value = props.initialUsername;
-  password.value = confirmation.value = code.value = error.value = '';
-});
+watch(
+  open,
+  (visible) => {
+    if (!visible) return;
+    username.value = props.initialUsername;
+    password.value = confirmation.value = code.value = error.value = '';
+  },
+  { immediate: true },
+);
 async function submit() {
   if (isSaving.value || needsVerification.value) return;
   error.value = '';

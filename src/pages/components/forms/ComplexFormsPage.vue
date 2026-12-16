@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import VersionHistory from '@/components/history/VersionHistory.vue';
+import type { Revision } from '@/components/history/changes';
+import { formatDateTime } from '@/utils';
 import BookingWizard from './BookingWizard.vue';
 import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { toast } from 'vue-sonner';
@@ -73,7 +76,8 @@ const initialValues = computed<ComplexFormValues>(() => ({
       primary: true,
     },
   ],
-  content: t('pages.forms.complex.defaults.content'),
+  // AI modified: keep the sample editor markup out of translatable messages.
+  content: `<h2>${t('pages.forms.complex.defaults.contentHeading')}</h2><p>${t('pages.forms.complex.defaults.content', { component: '<strong>SchemaForm</strong>' })}</p>`,
 }));
 
 const contactSubFields = computed(
@@ -187,10 +191,36 @@ const fields = computed(
     ] as const satisfies readonly FormField<ComplexFormValues>[],
 );
 
+// AI modified: keep the last ten submitted examples in this tab only. Snapshot mutable member lists too.
+const submissions = shallowRef<Revision[]>([]);
+let sequence = 0;
+const labels = computed(() => ({
+  title: t('pages.forms.complex.fields.title'),
+  content: t('pages.forms.complex.fields.content'),
+  attachments: t('pages.forms.complex.fields.attachments'),
+  contacts: t('pages.forms.complex.fields.contacts'),
+}));
 const lastPayload = shallowRef('');
 
 async function handleSubmit(values: unknown) {
   lastPayload.value = JSON.stringify(values, null, 2);
+  if (!sequence)
+    submissions.value = [
+      {
+        id: '0',
+        label: t('pages.history.initial'),
+        fields: JSON.parse(JSON.stringify(initialValues.value)),
+      },
+    ];
+  sequence++;
+  submissions.value = [
+    {
+      id: String(sequence),
+      label: 'V' + sequence + ' · ' + formatDateTime(new Date().toISOString()),
+      fields: JSON.parse(lastPayload.value),
+    },
+    ...submissions.value.slice(0, 9),
+  ];
   toast.success(t('pages.forms.savedToast'));
   return values;
 }
@@ -215,6 +245,13 @@ async function handleSubmit(values: unknown) {
       />
     </section>
 
+    <VersionHistory
+      v-if="submissions.length"
+      class="rounded-xl border bg-card p-5"
+      :labels="labels"
+      :versions="submissions"
+      :hint="t('pages.forms.complex.versionHint')"
+    />
     <section class="rounded-xl bg-card p-5 shadow-xs ring-1 ring-border/60">
       <h2 class="text-sm font-semibold text-foreground">{{ t('pages.forms.resultHeading') }}</h2>
       <pre

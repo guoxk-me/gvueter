@@ -32,7 +32,7 @@ import type { FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
-import { usersQueryKeys, type AdminUser } from '@/api/users';
+import { getUser, usersQueryKeys, type AdminUser } from '@/api/users';
 import {
   departmentsQueryKeys,
   deleteDepartment,
@@ -303,6 +303,18 @@ const batchActions = computed<readonly TableBatchAction<AdminUser>[]>(() => {
       label: t('pages.system.departments.actions.batchRemove'),
       variant: 'destructive',
       eligible: (row) => Boolean(row.departmentId),
+      // AI modified: a missing member on one page does not prove that a transfer completed.
+      verify: async (ids) => {
+        const owner = authContextKey.value;
+        await invalidateDepartmentData(false);
+        for (const id of ids) {
+          if (!owner || owner !== authContextKey.value || !session.can({ superAdminOnly: true }))
+            return false;
+          const member = await getUser(String(id));
+          if (member.id !== id || member.departmentId !== null) return false;
+        }
+        return true;
+      },
       execute: async (ids) => {
         await removeMembersFromDepartment(ids.map(String), true);
       },
