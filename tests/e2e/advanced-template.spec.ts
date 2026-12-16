@@ -266,7 +266,8 @@ test('pending notices open the matching account notice and clear the unread filt
   page,
 }) => {
   await login(page);
-  const unread = page.getByRole('heading', { name: '待阅读通知' }).locator('..');
+  // AI modified: the workspace card owns both the heading and the notice list.
+  const unread = page.getByRole('region', { name: '待阅读通知' });
   const link = unread.getByRole('link').first();
   const title = await link.innerText();
   await link.click();
