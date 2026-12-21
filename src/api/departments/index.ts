@@ -85,8 +85,16 @@ export async function reorderDepartment(
 
 export async function transferDepartmentMembers(
   input: TransferDepartmentMembersInput,
+  operationId?: string,
+  runId?: string,
+  context?: string,
 ): Promise<TransferDepartmentMembersResult> {
   return apiClient.post('/departments/members/transfer', input, {
+    headers: {
+      ...(operationId ? { 'X-Operation-Id': operationId } : {}),
+      ...(runId ? { 'X-AI-Run-Id': runId } : {}),
+      ...(context ? { 'X-Auth-Context': context } : {}),
+    },
     schema: transferDepartmentMembersResultSchema,
   });
 }

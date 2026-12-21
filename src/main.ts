@@ -24,7 +24,7 @@ import { i18n, t } from './locales';
 import './styles/main.css';
 import 'vue-sonner/style.css';
 import { resolveModelContext } from './composables/webmcp/adapter';
-import { webMcpRuntimeKey } from './composables/webmcp/use-webmcp-tool';
+import { loadAgentToolsKey, webMcpRuntimeKey } from './composables/webmcp/use-webmcp-tool';
 import type { WebMcpRuntime } from './composables/webmcp/runtime';
 import { createAppRouter } from './router';
 
@@ -87,6 +87,7 @@ async function start() {
       webMcpRuntimeKey,
       computed(() => (screenLock.locked.value ? null : webMcp.value)),
     )
+    .provide(loadAgentToolsKey, loadAgentTools)
     .provide(displayPreferencesKeySymbol, preferences)
     .provide(routeProgressKey, progress)
     .provide(screenLockKey, screenLock)
@@ -98,21 +99,22 @@ async function start() {
   installGlobalErrorHandlers(app, router);
   app.mount('#app');
   installSessionListeners(session);
-  // AI modified: load tool schemas only when a browser host is available.
+  // AI modified: both consumers share one lazy catalog, even when opened during initial navigation.
   const host = import.meta.env.VITE_WEBMCP_ENABLED !== 'false' && resolveModelContext();
-  if (host) {
-    let isUnmounted = false;
-    let stopTools: (() => void) | undefined;
-    app.onUnmount(() => {
-      isUnmounted = true;
-      stopTools?.();
-      webMcp.value?.dispose();
-      webMcp.value = null;
-    });
-    void Promise.all([import('./features/webmcp'), router.isReady()])
+  let loading: Promise<void> | undefined;
+  let isUnmounted = false;
+  let stopTools: (() => void) | undefined;
+  app.onUnmount(() => {
+    isUnmounted = true;
+    stopTools?.();
+    webMcp.value?.dispose();
+    webMcp.value = null;
+  });
+  function loadAgentTools() {
+    return (loading ??= Promise.all([import('./features/agent-tools'), router.isReady()])
       .then(([{ createWebMcpRuntime, installWebMcp }]) => {
         if (isUnmounted) return;
-        const tools = createWebMcpRuntime(host);
+        const tools = createWebMcpRuntime(host || null);
         stopTools = installWebMcp({
           webMcp: tools,
           session,
@@ -123,8 +125,13 @@ async function start() {
         });
         webMcp.value = tools;
       })
-      .catch((error: unknown) => reportClientError(error, 'webmcp.install'));
+      .catch((error: unknown) => {
+        loading = undefined;
+        throw error;
+      }));
   }
+  if (host)
+    void loadAgentTools().catch((error: unknown) => reportClientError(error, 'webmcp.install'));
 }
 
 function installGlobalErrorHandlers(app: VueApp, router: ReturnType<typeof createAppRouter>) {

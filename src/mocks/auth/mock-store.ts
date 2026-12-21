@@ -1,3 +1,4 @@
+import type { ConversationDetail } from '@/api/ai/contracts';
 import type { DepartmentRecord } from '../../api/departments/contracts';
 import type { AuditLogRecord } from '../../api/audit-logs/contracts';
 import type { RoleRecord } from '../../api/roles/contracts';
@@ -17,6 +18,7 @@ export interface DemoPassword {
   expiresAt?: number;
 }
 export interface MockSessionState {
+  aiConversations?: Record<string, ConversationDetail[]>;
   recoveryAttempts?: number[];
   factors?: Record<string, { secret?: string; recoveryHash?: string; lastStep: number }>;
   loginEvents?: AuditLogRecord[];

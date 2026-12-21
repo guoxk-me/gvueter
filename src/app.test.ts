@@ -34,6 +34,7 @@ beforeEach(() => {
       deviceDistribution: [],
       actionBreakdown: [],
     },
+    '/ai/status': { enabled: false, model: '' },
     '/auth/activity': { records: [], total: 0 },
     '/files/summary': { total: 0, unused: 0, bytes: 0 },
     '/sessions': { records: [], total: 0 },

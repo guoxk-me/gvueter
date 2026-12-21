@@ -20,10 +20,78 @@ test('first login, admin operations, realtime delivery, audit download and logou
   await page.getByLabel('当前密码', { exact: true }).fill(temporaryPassword);
   await page.getByLabel('新密码', { exact: true }).fill(password);
   await page.getByLabel('确认新密码', { exact: true }).fill(password);
+  const changed = page.waitForResponse((r) => r.url().endsWith('/api/auth/change-password'));
   await page.getByRole('button', { name: '确认修改' }).click();
   await expect(page.locator('header h1')).toHaveText('首页');
   await expect(page.locator('[data-chart="activity"]')).toBeVisible();
 
+  if (process.env.FULLSTACK_AI === '1') {
+    const { data: session } = (await (await changed).json()) as { data: { authContext: string } };
+    const headers = { 'X-Auth-Context': session.authContext, Origin: baseURL! };
+    async function create(path: string, fields: object) {
+      const response = await page.request.post('/api/' + path, { data: fields, headers });
+      expect(response.status()).toBe(201);
+      return ((await response.json()) as { data: { id: string } }).data;
+    }
+    const role = await create('roles', {
+      code: 'ai_smoke',
+      name: '验收成员',
+      permissions: ['read:Department'],
+    });
+    const department = await create('departments', {
+      code: 'ai_engineering',
+      name: '测试部门',
+      enabled: true,
+    });
+    await create('users', {
+      username: 'ai.smoke',
+      displayName: '测试成员',
+      email: 'private-fixture@example.com',
+      roleId: role.id,
+      enabled: true,
+    });
+    await page.getByRole('button', { name: 'AI 助手' }).click();
+    await page.getByPlaceholder('描述任务，Enter 发送').fill('把测试成员调到测试部门并通知他');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect(page.getByText(/未分配部门 → 测试部门/)).toBeVisible();
+    const applied = page.waitForResponse((r) =>
+      r.url().endsWith('/api/departments/members/transfer'),
+    );
+    const delivered = page.waitForResponse((r) => r.url().endsWith('/api/admin/announcements'));
+    await page.getByRole('button', { name: '确认执行' }).click();
+    await expect(page.getByText('调动和通知都已完成。')).toBeVisible({ timeout: 10000 });
+    expect((await applied).status()).toBe(201);
+    expect((await delivered).status()).toBe(201);
+    expect((await applied).request().headers()['x-ai-run-id']).toBeTruthy();
+    expect((await applied).request().headers()['x-ai-run-id']).toEqual(
+      (await delivered).request().headers()['x-ai-run-id'],
+    );
+    const members = await page.request.get('/api/departments/' + department.id + '/users', {
+      headers,
+    });
+    expect((await members.json()).data.records[0].username).toBe('ai.smoke');
+    // AI modified: the gateway must distinguish a dropped browser connection from an explicit stop.
+    const status = async () => {
+      const runs = await page.request.get('/api/ai/runs?q=' + encodeURIComponent('测试中断恢复'), {
+        headers,
+      });
+      return (await runs.json()).data.records[0]?.status;
+    };
+    await page.getByPlaceholder('描述任务，Enter 发送').fill('测试中断恢复');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect(page.getByText('等待中断测试')).toBeVisible();
+    await page.reload();
+    await expect.poll(status).toBe('interrupted');
+    await page.getByRole('button', { name: 'AI 助手' }).click();
+    await page.getByRole('button', { name: '继续', exact: true }).click();
+    await expect(page.getByText('等待中断测试')).toBeVisible();
+    await page.getByRole('button', { name: '停止', exact: true }).click();
+    await expect.poll(status).toBe('cancelled');
+    await expect(page.getByText('已停止', { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: '历史任务' }).click();
+    await expect(page.getByText('已通知测试成员')).toBeVisible();
+    await page.keyboard.press('Escape');
+  } else await expect(page.getByRole('button', { name: 'AI 助手' })).toHaveCount(0);
   // AI modified: verify lock persistence and the current password through the real API.
   await page.getByRole('button', { name: /个人信息：/ }).click();
   await page.getByRole('button', { name: '锁定屏幕', exact: true }).click();

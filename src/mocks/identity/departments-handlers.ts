@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw/http';
 import type { DepartmentRecord } from '@/api/departments/contracts';
 import {
   nowIso,
+  receiptKey,
   departmentsStore,
   getMockDepartmentSubtreeIds,
   resolveMockLeader,
@@ -117,6 +118,19 @@ export const departmentsHandlers = [
     if (targetDepartmentId && !targetDept) {
       return fail(400, 'DEPARTMENT_NOT_FOUND', '目标部门不存在');
     }
+    // AI modified: preserve transfer receipts across a reload in the demo.
+    const key = receiptKey(request, 'transfer-members');
+    const fingerprint = JSON.stringify([[...userIds].sort(), targetDepartmentId]);
+    const saved = key && sessionStorage.getItem(key);
+    if (saved) {
+      const receipt = JSON.parse(saved) as {
+        fingerprint: string;
+        transfer: Record<string, unknown>;
+      };
+      return receipt.fingerprint === fingerprint
+        ? HttpResponse.json({ data: receipt.transfer }, { status: 201 })
+        : fail(409, 'OPERATION_CONTENT_CHANGED', '操作内容已变化');
+    }
     let updatedCount = 0;
     for (let i = 0; i < usersStore.length; i += 1) {
       const current = usersStore[i];
@@ -131,6 +145,18 @@ export const departmentsHandlers = [
       }
     }
     await saveDirectory();
+    if (key)
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({
+          fingerprint,
+          transfer: {
+            updatedCount,
+            targetDepartmentId: targetDept?.id ?? null,
+            targetDepartmentName: targetDept?.name ?? null,
+          },
+        }),
+      );
     return HttpResponse.json(
       {
         data: {

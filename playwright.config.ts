@@ -25,6 +25,7 @@ export default defineConfig({
         'login.spec.ts',
         'session.spec.ts',
         'webmcp.spec.ts',
+        'ai-assistant.spec.ts',
         'system-admin.spec.ts',
         'contacts.spec.ts',
         'http.spec.ts',

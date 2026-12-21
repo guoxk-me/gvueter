@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { useTabActive } from '../use-tab-lifecycle';
 import type { WebMcpRuntime, WebMcpToolSpec } from './runtime';
 
+export const loadAgentToolsKey: InjectionKey<() => Promise<void>> = Symbol('loadAgentTools');
 export const webMcpRuntimeKey: InjectionKey<Readonly<Ref<WebMcpRuntime | null>>> = Symbol('webmcp');
 
 export function useWebMcpRuntime() {

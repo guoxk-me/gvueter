@@ -14,6 +14,7 @@ import type { AdminSession } from '@/api/sessions/contracts';
 import type { AdminUser } from '@/api/users/contracts';
 
 export const PERMISSION_CATALOG: readonly PermissionCatalogItem[] = [
+  { key: 'read:Ai', action: 'read', subject: 'Ai', label: '使用 AI 助手', group: 'AI 助手' },
   {
     key: 'read:Components',
     action: 'read',

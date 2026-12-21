@@ -464,6 +464,7 @@ export default {
           announcement_published: 'Publish announcement',
           announcement_deleted: 'Withdraw announcement',
           file_deleted: 'Delete stored file',
+          department_members_transferred: 'Transfer department members',
           department_created: 'Create department',
           department_updated: 'Update department',
           job_updated: 'Edit scheduled job',

@@ -10,6 +10,7 @@ import { ColorModeSwitcher, LocaleSwitcher } from '@/components/preferences';
 
 import {
   ChevronRight,
+  Sparkles,
   Search,
   SlidersHorizontal,
   Maximize,
@@ -28,8 +29,15 @@ defineProps<{
   parentPage?: ShellPage;
   isNavigationOpen: boolean;
   showMaximize: boolean;
+  showAi?: boolean;
 }>();
-const emit = defineEmits<{ search: [group?: MenuGroup]; settings: []; menu: []; maximize: [] }>();
+const emit = defineEmits<{
+  search: [group?: MenuGroup];
+  settings: [];
+  assistant: [];
+  menu: [];
+  maximize: [];
+}>();
 // AI modified: unmount the bell to close its event stream and fallback poller during a screen lock.
 const workspaceActive = useTabActive();
 const { t } = useAppI18n();
@@ -115,7 +123,28 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
       </h1>
     </nav>
     <!-- AI modified: keep compact spacing across tools so mobile 320px viewports stay overflow-free. -->
-    <div class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1 md:gap-2">
+    <!-- AI modified: reserve room for the title at 320px and keep the search-to-bell tab order. -->
+    <div
+      class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1 md:gap-2"
+      :class="
+        showAi &&
+        workspaceActive &&
+        (showMaximize
+          ? 'max-[360px]:gap-0 max-[360px]:[&>button]:w-[34px]'
+          : 'max-[360px]:gap-0 max-[360px]:[&>button]:w-9')
+      "
+    >
+      <Button
+        v-if="showAi && workspaceActive"
+        variant="ghost"
+        size="icon"
+        class="size-10 rounded-lg text-primary md:size-9"
+        :aria-label="t('shell.ai.title')"
+        :aria-keyshortcuts="isMac ? 'Meta+J' : 'Control+J'"
+        :title="t('shell.ai.title') + ' · ' + (isMac ? '⌘' : 'Ctrl') + ' J'"
+        @click="emit('assistant')"
+        ><Sparkles aria-hidden="true"
+      /></Button>
       <!-- AI modified: size the translated hint and shortcut together to keep adjacent tools clear. -->
       <Button
         variant="ghost"

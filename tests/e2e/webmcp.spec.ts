@@ -124,7 +124,7 @@ test('unsupported browsers load the application without downloading the tool cat
     errors.push(message.text());
   });
   page.on('request', (request) => {
-    if (request.url().includes('/features/webmcp/')) catalogRequests.push(request.url());
+    if (request.url().includes('/features/agent-tools/')) catalogRequests.push(request.url());
   });
   await page.addInitScript(() => {
     for (const owner of [document, navigator])

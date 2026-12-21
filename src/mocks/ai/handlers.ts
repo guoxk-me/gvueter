@@ -1,0 +1,151 @@
+import { http, HttpResponse } from 'msw/http';
+import type { AiRun, ConversationDetail, StepUpdate, Turn } from '@/api/ai/contracts';
+import { createClientId } from '@/utils';
+import { accessSessionServer } from '../auth/mock-store';
+import { checkMockSession } from '../identity/settings';
+import { fail, nowIso } from '../identity/state';
+import { demoTurn } from './script';
+
+function stream(run: AiRun, turn: Turn, chat: ConversationDetail) {
+  const { calls, text } = demoTurn(run, turn);
+  run.steps.push(...calls);
+  run.tools = [...new Set(run.steps.map((step) => step.toolName))];
+  run.status = calls.length ? 'waiting' : 'completed';
+  chat.updatedAt = nowIso();
+  if (text) {
+    chat.messages.push({ role: 'assistant', content: text, runId: run.id });
+    run.summary = text;
+    run.tags = run.steps.some((step) => step.risk === 'write') ? ['部门调整'] : ['查询'];
+  }
+  const frame = (event: string, payload: object) =>
+    'event: ' + event + '\ndata: ' + JSON.stringify(payload) + '\n\n';
+  return new HttpResponse(
+    frame('run', { runId: run.id, status: 'running' }) +
+      calls
+        .map((step) =>
+          frame('tool-call', {
+            callId: step.callId,
+            name: step.toolName,
+            arguments: step.arguments,
+            // AI modified: use the same approval events in demo and real conversations.
+            approvalId: step.risk === 'write' ? createClientId() : undefined,
+          }),
+        )
+        .join('') +
+      (text ? frame('text-delta', { text }) : '') +
+      frame('done', { finish: calls.length ? 'tool-calls' : 'stop' }),
+    { headers: { 'Content-Type': 'text/event-stream' } },
+  );
+}
+
+// AI modified: reuse the demo server's atomic per-account storage so tabs and reloads see each checkpoint.
+export const aiHandlers = [
+  http.all('/api/ai/*', async ({ request }) => {
+    const { pathname, searchParams } = new URL(request.url);
+    const [resource, id, action] = pathname.slice('/api/ai/'.length).split('/');
+    const account = await checkMockSession(
+      request,
+      resource === 'status' ? undefined : 'Ai',
+      'read',
+    );
+    if (account instanceof Response) return account;
+    if (resource === 'status') return HttpResponse.json({ data: { enabled: true, model: 'mock' } });
+    const method = request.method;
+    const body: unknown = method === 'POST' || method === 'PATCH' ? await request.json() : null;
+    const page = Number(searchParams.get('page')) || 1,
+      size = Number(searchParams.get('pageSize')) || 20;
+    function list<T>(rows: T[]) {
+      return HttpResponse.json({
+        data: { records: rows.slice((page - 1) * size, page * size), total: rows.length },
+      });
+    }
+    return accessSessionServer((state) => {
+      state.aiConversations ??= {};
+      const chats = (state.aiConversations[account.id] ??= []);
+      const missing = () => fail(404, 'AI_NOT_FOUND', '任务不存在');
+      if (resource === 'runs') {
+        const runs = chats
+          .flatMap((chat) => chat.runs)
+          .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+        if (!id) {
+          const q = searchParams.get('q') ?? '',
+            tool = searchParams.get('toolName'),
+            days = Number(searchParams.get('days'));
+          return list(
+            runs.filter(
+              (run) =>
+                (run.title + run.goal + run.summary).includes(q) &&
+                (!tool || run.tools.includes(tool)) &&
+                (!days || Date.parse(run.startedAt) > Date.now() - days * 86400000),
+            ),
+          );
+        }
+        const run = runs.find((entry) => entry.id === id);
+        if (!run) return missing();
+        if (method === 'GET') return HttpResponse.json({ data: run });
+        const update = body as { kind: string; steps: StepUpdate[] };
+        if (update.kind === 'cancel') run.status = 'cancelled';
+        else
+          for (const change of update.steps) {
+            const step = run.steps.find((entry) => entry.callId === change.callId);
+            if (!step || step.finishedAt) return fail(409, 'AI_CONFLICT', '任务状态已变化');
+            step.status = change.status;
+            if (change.status === 'approved')
+              Object.assign(step, {
+                approvedAt: nowIso(),
+                operationId: change.operationId,
+                approvalKey: change.approvalKey,
+              });
+            else {
+              step.resultSummary = change.output;
+              if (change.status !== 'failed' || !step.approvedAt) step.finishedAt = nowIso();
+            }
+          }
+        return HttpResponse.json({ data: { id } });
+      }
+      if (!id && method === 'GET')
+        return list(chats.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+      if (!id && method === 'POST') {
+        const chat: ConversationDetail = {
+          id: createClientId(),
+          title: (body as { title: string }).title,
+          messages: [],
+          runs: [],
+          updatedAt: nowIso(),
+        };
+        chats.unshift(chat);
+        return HttpResponse.json({ data: chat }, { status: 201 });
+      }
+      const chat = chats.find((entry) => entry.id === id);
+      if (!chat) return missing();
+      if (action === 'completions') {
+        const turn = body as Turn;
+        if (turn.input.kind === 'user') {
+          const goal = turn.input.text;
+          chat.messages.push({ role: 'user', content: goal, runId: turn.runId });
+          chat.runs.push({
+            id: turn.runId,
+            conversationId: chat.id,
+            goal,
+            mode: turn.mode,
+            title: goal.slice(0, 80),
+            steps: [],
+            tools: [],
+            startedAt: nowIso(),
+            summary: '',
+            status: 'running',
+            tags: [],
+          });
+        }
+        const run = chat.runs.find((entry) => entry.id === turn.runId);
+        return run ? stream(run, turn, chat) : missing();
+      }
+      if (method === 'DELETE') {
+        chats.splice(chats.indexOf(chat), 1);
+        return HttpResponse.json({ data: { deleted: true } });
+      }
+      if (method === 'PATCH') chat.title = (body as { title: string }).title;
+      return HttpResponse.json({ data: chat });
+    });
+  }),
+];

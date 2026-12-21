@@ -1113,7 +1113,12 @@ test('super admin can manage department tree, leaders, members, and reorder', as
   const addDialog = page.getByRole('dialog');
   await expect(addDialog).toBeVisible();
   await addDialog.getByRole('checkbox', { name: '陈默 (chen.mo)' }).press('Space');
+  // AI modified: the shared transfer endpoint must not attribute manual changes to the assistant.
+  const manualTransfer = page.waitForRequest((request) =>
+    request.url().endsWith('/departments/members/transfer'),
+  );
   await addDialog.getByRole('button', { name: /确认添加/ }).click();
+  expect((await manualTransfer).headers()).not.toHaveProperty('x-ai-run-id');
   await expect(addDialog).toBeHidden();
   await expect(page.locator('tbody tr', { hasText: 'chen.mo' })).toBeVisible();
 
@@ -1157,7 +1162,11 @@ test('super admin can manage department tree, leaders, members, and reorder', as
     };
   });
   await removal.getByRole('button', { name: /确认.*批量移出/ }).click();
-  await expect(removal.getByRole('alert')).toBeVisible();
+  // AI modified: verify both the transport error and the unresolved member after reconciliation.
+  await expect(removal.getByRole('alert').filter({ hasText: '请求处理失败' })).toBeVisible();
+  await expect(
+    removal.getByRole('alert').filter({ hasText: /操作结果未确认.*demo-viewer/ }),
+  ).toBeVisible();
   await removal.getByRole('button', { name: '取消' }).click();
   await expect(memberCheckbox).toBeChecked();
   await memberCheckbox.click();

@@ -45,6 +45,16 @@ src/
 
 共享组件和组合函数只依赖共享层。跨页面业务能力放在 features，页面私有组件就近维护。运行时校验归属领域契约，types 仅定义纯类型。目录依赖由 `vp run check:boundaries` 校验。
 
+### AI 助手与 WebMCP
+
+[工具注册表](../../src/composables/agent-tools/registry.ts) 由 WebMCP 宿主或助手首次打开时按需加载。页面继续使用 `useWebMcpTool`，切换账号、锁屏或离开活动标签页时撤销旧回调。通用工具定义集中在 [agent-tools](../../src/features/agent-tools/install.ts)。
+
+[助手会话](../../src/features/ai/use-agent-chat.ts) 使用 `@ai-sdk/vue` 的 `useChat`。自定义传输层复用登录态和 SSE，把后端事件转换为 AI SDK 消息。后端的 `ToolLoopAgent` 根据服务端保存的对话和本轮可用工具请求模型。写入请求必须携带 `approvalId`，由[工具执行逻辑](../../src/features/ai/tool-execution.ts) 在浏览器里收集确认并执行。所有工具结果保存后，SDK 才自动请求下一轮。关闭页面会暂停任务，重新打开时从后端保存的进度继续。
+
+新增工具时先在领域 API 中声明契约，再通过 `expose` 指定所属页面、权限、Zod 输入和风险。只读工具按组并发执行，每组最多 4 个。写入工具使用 `risk: 'write'` 和 `channels: ['assistant']`，并实现基于真实接口的预览。每次执行仍由后端业务接口校验权限和数据范围。工具输出按不可信数据处理，用户字段经过筛选。
+
+同一轮的写入合并确认，确认摘要绑定工具名和参数。前端先保存确认记录，再按顺序调用业务 API，逐步记录结果。恢复时依据任务和调用编号派生相同的 UUID v4 格式操作编号，检查参数摘要并复用业务回执。中断时已完成的操作会保留。历史任务引用会生成新的任务和操作编号。
+
 ## 2. 显式导入、示例与验证
 
 2026-11-17 按用户要求统一显式导入，替代此前的自动导入方案。Vue API 与类型从 vue 导入；基础 UI 和公共能力组件从 src/components/ui/*/index.ts、src/components/*/index.ts 的公开入口导入。同一能力内部保留相对引用，页面私有组件在使用处显式导入。Vue 的 defineProps、defineEmits 等编译期宏保持原生用法。

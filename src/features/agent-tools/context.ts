@@ -32,7 +32,17 @@ export function createToolContext(deps: WebMcpDependencies) {
     useWebMcpTool(tool, {
       scope: 'app',
       runtime: deps.webMcp,
-      accessScope: () => accessScope(page),
+      accessScope: () => {
+        if (tool.channels?.includes('assistant') && !session.can({ action: 'read', subject: 'Ai' }))
+          return null;
+        if (
+          tool.risk === 'write' &&
+          page === 'departments' &&
+          !session.can({ action: 'manage', subject: 'Department' })
+        )
+          return null;
+        return accessScope(page);
+      },
     });
   }
 

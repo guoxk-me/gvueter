@@ -19,6 +19,7 @@ test('checks literal paths, parameters, constants and event streams with method 
       'apiClient.get(`/items/${encodeURIComponent(id)}`);',
       "const events='/api/events?' + new URLSearchParams();",
       'new EventSource(events);',
+      'streamPost(`/items/${id}/completions`, {});',
       "fetch('/api/items/' + id, {method:'DELETE'});",
     ].join('\n'),
   );
@@ -27,9 +28,10 @@ test('checks literal paths, parameters, constants and event streams with method 
       '/api/items': { post: {} },
       '/api/items/{id}': { get: {}, delete: {} },
       '/api/events': { get: {} },
+      '/api/items/{id}/completions': { post: {} },
     },
   };
-  assert.deepEqual(checkRoutes(root, spec), { checked: 4, errors: [] });
+  assert.deepEqual(checkRoutes(root, spec), { checked: 5, errors: [] });
   delete spec.paths['/api/items'].post;
   delete spec.paths['/api/events'];
   assert.deepEqual(checkRoutes(root, spec).errors, [

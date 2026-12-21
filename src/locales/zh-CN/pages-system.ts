@@ -453,6 +453,7 @@ export default {
           announcement_published: '发布站内公告',
           announcement_deleted: '撤回站内公告',
           file_deleted: '删除存储文件',
+          department_members_transferred: '调动部门成员',
           department_created: '新增部门',
           department_updated: '编辑部门',
           job_updated: '修改定时任务',

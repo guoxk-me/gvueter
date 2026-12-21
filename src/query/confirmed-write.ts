@@ -28,6 +28,7 @@ export async function confirmWrite<T>(
   fingerprint: () => Promise<string>,
   write: (operationId: string, context: string) => Promise<T>,
   verify: (operationId: string, context: string) => Promise<boolean>,
+  requestedId?: string,
 ) {
   const generation = runtime.generation.value;
   const identity = runtime.identity.value;
@@ -39,7 +40,8 @@ export async function confirmWrite<T>(
   );
   if (prior?.status === 'pending')
     throw new ApiError({ kind: 'not-executed', message: t('query.pendingConflict') });
-  const operationId = prior?.operationId ?? createClientId();
+  // AI modified: a resumed tool call must reuse its original receipt after a reload.
+  const operationId = prior?.operationId ?? requestedId ?? createClientId();
   if (prior) runtime.operations.update(operationId, { status: 'pending' });
   else if (
     !runtime.operations.add({

@@ -110,9 +110,14 @@ export async function publishAnnouncement(
   payload: PublishAnnouncementPayload,
   operationId: string,
   context: string,
+  runId?: string,
 ): Promise<AnnouncementItem> {
   return apiClient.post('/admin/announcements', payload, {
-    headers: { 'X-Operation-Id': operationId, 'X-Auth-Context': context },
+    headers: {
+      'X-Operation-Id': operationId,
+      'X-Auth-Context': context,
+      ...(runId ? { 'X-AI-Run-Id': runId } : {}),
+    },
     schema: announcementItemSchema,
   });
 }

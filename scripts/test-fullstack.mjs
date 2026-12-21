@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
+import { startSmokeModel } from './ai-smoke-model.mjs';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const backend = resolve(process.env.GNESTER_ROOT || resolve(frontend, '../gnester-lite'));
@@ -37,6 +38,7 @@ const connection = new Client({ ...database, database: 'postgres' });
 await connection.connect();
 let createdDatabase = false;
 let runtimeDirectory;
+let model;
 try {
   // AI modified: each run owns its database, credentials and upload directory, including failed runs.
   await connection.query('CREATE DATABASE "' + databaseName + '"');
@@ -63,6 +65,15 @@ try {
     STORAGE_LOCAL_DIR: join(runtimeDirectory, 'uploads'),
     TRUST_PROXY: 'false',
   };
+  if (process.env.FULLSTACK_AI === '1') {
+    model = await startSmokeModel();
+    Object.assign(env, {
+      APP_EXTENSIONS: 'all,ai',
+      AI_BASE_URL: 'http://127.0.0.1:' + model.address().port,
+      AI_API_KEY: 'fixture-only',
+      AI_MODEL: 'fixture',
+    });
+  }
   // Keep the smoke server independent from concurrent builds in the backend checkout.
   execFileSync(
     process.execPath,
@@ -124,6 +135,7 @@ try {
     process.off('SIGTERM', stopRunner);
   }
 } finally {
+  model?.close();
   try {
     if (createdDatabase)
       await connection.query('DROP DATABASE "' + databaseName + '" WITH (FORCE)');

@@ -33,6 +33,7 @@ export const AUDIT_ACTIONS = [
   'admin.announcement_published',
   'admin.announcement_deleted',
   'admin.file_deleted',
+  'admin.department_members_transferred',
   'admin.department_created',
   'admin.department_updated',
   'admin.department_deleted',

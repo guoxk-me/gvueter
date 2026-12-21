@@ -42,6 +42,27 @@ VITE_API_MODE=real VITE_API_TARGET=http://127.0.0.1:3100 pnpm dev
 
 已有本地 `.env` 时，核对数据库名和 HTTP 端口是否与初始化参数一致。登录后打开 `/system/projects`，依次新建、编辑、删除一条项目记录。生成模块使用真实 API，Mock 模式只提供模板内置的处理器。
 
+## AI 助手
+
+在完整版运行 `pnpm dev`，用演示管理员登录。点击顶栏的「AI 助手」或按 `⌘/Ctrl + J`。演示使用本地脚本和模拟业务数据，可以试「研发中心现在有几个人？」和「把林微调到研发中心，并通知她」。刷新后重新打开面板可以继续未完成的任务。
+
+接真实服务时，在 **gnester-lite 后端** 完成数据库迁移，给后端进程设置 `APP_EXTENSIONS=all,ai` 和 `AI_API_KEY`，然后启动服务。默认使用 `deepseek-flash`。可配置 `AI_BASE_URL`、`AI_MODEL` 和 `AI_SUMMARY_MODEL`。请勿把密钥写入前端环境变量。
+
+后端使用 Vercel AI SDK 直连模型服务，无需 Vercel 账号。`api.deepseek.com` 和 `api.openai.com` 分别使用 `deepseek` 和 `openai` 适配器，其他地址默认使用 `openai-compatible`。通过代理使用 DeepSeek 时可设置 `AI_PROVIDER=deepseek`。使用 OpenAI 时，设置 `AI_PROVIDER=openai`，并为 `AI_MODEL` 选择支持 Chat Completions、流式工具调用和 JSON 输出的模型。默认连接 `https://api.openai.com/v1`。
+
+按实际端口启动前端，例如后端使用默认 3000 端口时运行以下命令。
+
+```sh
+VITE_API_MODE=real VITE_API_TARGET=http://127.0.0.1:3000 pnpm dev
+```
+
+入口要求后端已启用助手，当前账号有 `read:Ai` 权限。部门和公告还需要对应扩展、业务权限与数据范围。真实任务会把输入、页面上下文及必要的工具结果发送给模型，请勿在对话中输入密码或密钥。
+
+- 「只读」允许查询和页面导航。「执行」额外允许调动部门成员和向指定用户发送站内通知。
+- 写入前核对姓名、账号、部门和收件人。点击「修改」后需重新确认。调动和通知分别执行，通知失败时重试会跳过已完成的调动。
+- 「历史任务」可以筛选关键词、工具和时间。点击「照这个再做一次」会创建新的草稿，可修改目标后发送。旧任务的确认不会授权新任务。
+- 使用本地 PostgreSQL 时，运行 `FULLSTACK_AI=1 pnpm run test:e2e:fullstack` 可在隔离测试库中联调真实前后端。该命令用本机测试服务模拟模型，无需厂商密钥。
+
 ## 扩展菜单
 
 `gen:module --group operations` 将模块写入 `src/pages/operations/` 并登记菜单分组。首次生成后可在两种语言的 `nav.groups.operations` 设置显示名称。已有分组会沿用现有文案和层级。

@@ -3,6 +3,8 @@
 import {
   computed,
   defineComponent,
+  defineAsyncComponent,
+  inject,
   h,
   nextTick,
   provide,
@@ -32,6 +34,8 @@ import AppTabs from './AppTabs.vue';
 import MenuSearch from './MenuSearch.vue';
 import DisplayPreferences from './DisplayPreferences.vue';
 import MobileNavigation from './MobileNavigation.vue';
+import { getAiStatus, aiQueryKeys } from '@/api/ai';
+import { loadAgentToolsKey } from '@/composables/webmcp/use-webmcp-tool';
 import { useQuery } from '@tanstack/vue-query';
 import { getUnreadNotificationCount, notificationQueryKeys } from '@/api/notifications';
 import { menuAncestors, type ExpandedMenuGroups, type MenuGroup } from '../router/page-meta';
@@ -39,6 +43,44 @@ const props = defineProps<{ canRememberPreferences: boolean; locked?: boolean }>
 const emit = defineEmits<{ resetPreferences: []; lock: [] }>();
 const { t } = useAppI18n();
 const session = useSession();
+// AI modified: only load the catalog and assistant for an authorized, unlocked workspace.
+const AiAssistantSheet = defineAsyncComponent(() => import('@/features/ai/AiAssistantSheet.vue'));
+const loadTools = inject(loadAgentToolsKey, null);
+const isAiOpen = shallowRef(false);
+const isLoadingTools = shallowRef(false);
+const aiContext = computed(() =>
+  !props.locked && session.can({ action: 'read', subject: 'Ai' })
+    ? (session.identity.value?.context ?? '')
+    : '',
+);
+const status = useQuery({
+  queryKey: computed(() => aiQueryKeys.status(aiContext.value)),
+  enabled: computed(() => !!aiContext.value),
+  queryFn: ({ signal }) => getAiStatus(signal),
+  retry: false,
+  staleTime: 300000,
+});
+const canUseAi = computed(() => !!aiContext.value && status.data.value?.enabled === true);
+watch(
+  [aiContext, canUseAi],
+  () => {
+    isAiOpen.value = false;
+  },
+  { flush: 'sync' },
+);
+async function openAi() {
+  if (isLoadingTools.value || !canUseAi.value || !loadTools) return;
+  const context = aiContext.value;
+  isLoadingTools.value = true;
+  try {
+    await loadTools();
+    if (context === aiContext.value && canUseAi.value) isAiOpen.value = true;
+  } catch {
+    toast.error(t('shell.ai.loadError'));
+  } finally {
+    isLoadingTools.value = false;
+  }
+}
 // AI modified: sidebar and command-palette badges share the bell's account-scoped count.
 const unread = useQuery({
   queryKey: computed(() => notificationQueryKeys.unreadCount(session.identity.value?.context)),
@@ -201,7 +243,7 @@ useEventListener(document, 'keydown', (event) => {
   }
   if (
     (event.metaKey || event.ctrlKey) &&
-    event.key.toLowerCase() === 'k' &&
+    (event.key.toLowerCase() === 'k' || (event.key.toLowerCase() === 'j' && canUseAi.value)) &&
     !isNavigationOpen.value &&
     !isPreferencesOpen.value &&
     // AI modified: open editors and confirmation dialogs own their keyboard shortcuts.
@@ -211,7 +253,8 @@ useEventListener(document, 'keydown', (event) => {
     )
   ) {
     event.preventDefault();
-    openSearch();
+    if (event.key.toLowerCase() === 'j') void openAi();
+    else openSearch();
   }
 });
 </script>
@@ -262,6 +305,8 @@ useEventListener(document, 'keydown', (event) => {
           :parents="parentGroups"
           :parent-page="pageRoutes.find((page) => page.name === currentPage?.meta.parentPage)"
           :show-maximize="!showTabs"
+          :show-ai="canUseAi"
+          @assistant="openAi"
           @maximize="setContentFullscreen(true)"
           :is-navigation-open="isNavigationOpen"
           @menu="isNavigationOpen = true"
@@ -324,6 +369,12 @@ useEventListener(document, 'keydown', (event) => {
       :is-modal-open="isSearchOpen || isPreferencesOpen"
     />
     <DiscardDialog ref="discardConfirmation" />
+    <AiAssistantSheet
+      v-if="canUseAi && isAiOpen"
+      :key="aiContext"
+      :model="status.data.value?.model ?? ''"
+      @close="isAiOpen = false"
+    />
     <MenuSearch
       :group="searchGroup"
       :badges="menuBadges"

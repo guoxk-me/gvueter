@@ -23,6 +23,7 @@ export function registerDomainTools({ expose, read, queryRuntime }: ToolContext)
     expose(page, {
       name: 'gvueter_' + name,
       description,
+      risk: 'read',
       inputSchema: schema,
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
