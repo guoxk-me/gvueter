@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref, shallowRef } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, type Ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQuery } from '@tanstack/vue-query';
 import { useQueryRuntime } from '@/query/runtime';
@@ -18,7 +18,9 @@ import type { Decision, Proposal } from './tool-execution';
 import { useAgentChat } from './use-agent-chat';
 import { useHistoryTools } from './history-tools';
 
-export function useAiAssistant() {
+export type AiActivity = 'idle' | 'running' | 'approval';
+
+export function useAiAssistant(isOpen: Ref<boolean>) {
   const runtime = useQueryRuntime(),
     registry = useWebMcpRuntime(),
     route = useRoute();
@@ -37,6 +39,8 @@ export function useAiAssistant() {
   const proposals = shallowRef<Proposal[]>([]);
   const conversationPage = ref(1);
   const conversations = useQuery({
+    // AI modified: a hidden sheet can finish its task without refetching the conversation list.
+    enabled: isOpen,
     queryKey: computed(() => [...aiQueryKeys.conversations(context), conversationPage.value]),
     queryFn: ({ signal }) => listConversations(conversationPage.value, signal),
     staleTime: 0,
@@ -47,6 +51,16 @@ export function useAiAssistant() {
       ? lastRun.value
       : undefined,
   );
+  // AI modified: a restored run may still need consent before its live approval card is recreated.
+  const activity = computed<AiActivity>(() => {
+    if (phase.value === 'approval') return 'approval';
+    if (isBusy.value) return 'running';
+    return pending.value?.steps.some(
+      (step) => step.risk === 'write' && step.status === 'pending' && !step.approvedAt,
+    )
+      ? 'approval'
+      : 'idle';
+  });
   let task: AbortController | undefined;
   let decide: ((decision: Decision) => void) | undefined;
   let retryLoad: (() => Promise<void>) | undefined;
@@ -226,6 +240,7 @@ export function useAiAssistant() {
     else await start(!!pending.value);
   }
   return {
+    activity,
     phase,
     conversation,
     conversations,

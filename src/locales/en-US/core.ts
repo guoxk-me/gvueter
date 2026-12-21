@@ -2,6 +2,7 @@ export default {
   shell: {
     ai: {
       title: 'AI assistant',
+      awaitingApproval: 'Awaiting approval',
       chat: 'Chat',
       history: 'Task history',
       newChat: 'New chat',

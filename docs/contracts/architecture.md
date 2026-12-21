@@ -49,7 +49,9 @@ src/
 
 [工具注册表](../../src/composables/agent-tools/registry.ts) 由 WebMCP 宿主或助手首次打开时按需加载。页面继续使用 `useWebMcpTool`，切换账号、锁屏或离开活动标签页时撤销旧回调。通用工具定义集中在 [agent-tools](../../src/features/agent-tools/install.ts)。
 
-[助手会话](../../src/features/ai/use-agent-chat.ts) 使用 `@ai-sdk/vue` 的 `useChat`。自定义传输层复用登录态和 SSE，把后端事件转换为 AI SDK 消息。后端的 `ToolLoopAgent` 根据服务端保存的对话和本轮可用工具请求模型。写入请求必须携带 `approvalId`，由[工具执行逻辑](../../src/features/ai/tool-execution.ts) 在浏览器里收集确认并执行。所有工具结果保存后，SDK 才自动请求下一轮。关闭页面会暂停任务，重新打开时从后端保存的进度继续。
+[助手会话](../../src/features/ai/use-agent-chat.ts) 使用 `@ai-sdk/vue` 的 `useChat`。自定义传输层复用登录态和 SSE，把后端事件转换为 AI SDK 消息。后端的 `ToolLoopAgent` 根据服务端保存的对话和本轮可用工具请求模型。写入请求必须携带 `approvalId`，由[工具执行逻辑](../../src/features/ai/tool-execution.ts) 在浏览器里收集确认并执行。所有工具结果保存后，SDK 才自动请求下一轮。
+
+[助手面板](../../src/layouts/AiWorkspace.vue) 按当前身份加载。侧栏、顶栏、命令面板和快捷键共用一个会话。收起面板会保留输入和运行中的任务。浏览器标签页只为待确认状态保存提示标记，刷新后再次打开时从服务端读取任务进度，用户点击「继续」后再处理未完成的步骤。
 
 新增工具时先在领域 API 中声明契约，再通过 `expose` 指定所属页面、权限、Zod 输入和风险。只读工具按组并发执行，每组最多 4 个。写入工具使用 `risk: 'write'` 和 `channels: ['assistant']`，并实现基于真实接口的预览。每次执行仍由后端业务接口校验权限和数据范围。工具输出按不可信数据处理，用户字段经过筛选。
 

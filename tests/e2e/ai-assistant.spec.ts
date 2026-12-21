@@ -8,6 +8,9 @@ async function login(page: Page, operator = false) {
 }
 const task = '把林微调到研发中心，并通知她';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const toolbar = (page: Page) => page.locator('header').getByRole('button', { name: 'AI 助手' });
+const sidebar = (page: Page) =>
+  page.locator('#app-sidebar').getByRole('button', { name: 'AI 助手' });
 const input = (page: Page) => page.getByPlaceholder('描述任务，Enter 发送');
 async function send(page: Page, text: string) {
   await input(page).fill(text);
@@ -17,14 +20,15 @@ test('checks both changes, resumes the pending batch and starts a fresh task fro
   page,
 }) => {
   await login(page);
-  await button(page, 'AI 助手').click();
+  await toolbar(page).click();
   await send(page, task);
   await expect(page.getByText('确认以下变更')).toBeInViewport();
   await expect(button(page, '确认执行')).toBeInViewport();
   await expect(page.getByText(/产品设计部 → 研发中心/)).toBeVisible();
   await expect(page.getByText(/收件人 1 人/)).toBeVisible();
   await page.reload();
-  await button(page, 'AI 助手').click();
+  await expect(sidebar(page)).toHaveAttribute('aria-description', '待确认');
+  await toolbar(page).click();
   await button(page, '继续').click();
   await button(page, '确认执行').click();
   await expect(page.getByText('已完成确认的操作。')).toBeVisible();
@@ -47,13 +51,13 @@ test('checks both changes, resumes the pending batch and starts a fresh task fro
   await expect(page.getByText('已拒绝，未执行变更。')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'AI 助手' })).toBeHidden();
-  await expect(button(page, 'AI 助手')).toBeFocused();
+  await expect(toolbar(page)).toBeFocused();
   await page.keyboard.press('Control+j');
   await expect(input(page)).toBeVisible();
 });
 test('revises a proposal and allows stop before authorization', async ({ page }) => {
   await login(page);
-  await button(page, 'AI 助手').click();
+  await toolbar(page).click();
   await send(page, task);
   await button(page, '修改').click();
   await page.getByPlaceholder('描述需要修改的内容').fill('请下周一到研发中心报到');
@@ -67,6 +71,11 @@ test('hides the assistant from an account without read:Ai', async ({ page }) => 
   await login(page, true);
   await expect(page.locator('header h1')).toBeVisible();
   await expect(button(page, 'AI 助手')).toHaveCount(0);
+  await page.keyboard.press('Control+j');
+  await expect(input(page)).toHaveCount(0);
+  await button(page, '搜索菜单').click();
+  await page.getByRole('combobox', { name: '菜单名称' }).fill('AI');
+  await expect(page.getByRole('option', { name: 'AI 助手' })).toHaveCount(0);
 });
 test.describe('mobile assistant', () => {
   test.use({ viewport: { width: 360, height: 760 }, hasTouch: true });
@@ -74,7 +83,18 @@ test.describe('mobile assistant', () => {
     page,
   }) => {
     await login(page);
-    await button(page, 'AI 助手').tap();
+    const menu = button(page, '打开导航菜单');
+    await menu.tap();
+    await expect(sidebar(page)).toBeVisible();
+    expect((await sidebar(page).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(sidebar(page).locator('kbd')).toBeHidden();
+    await sidebar(page).tap();
+    await expect(input(page)).toBeVisible();
+    await expect(page.locator('#mobile-navigation')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    await toolbar(page).tap();
     const mode = page.getByRole('combobox', { name: '操作模式' });
     await mode.tap();
     const option = page.getByRole('option', { name: '只读' });
@@ -129,12 +149,12 @@ test('a failed notification retries alone with its original operation ID', async
     };
   });
   await login(page);
-  await button(page, 'AI 助手').click();
+  await toolbar(page).click();
   await send(page, task);
   await button(page, '确认执行').click();
   await expect(page.getByText(/写入未确认/)).toBeVisible();
   await page.reload();
-  await button(page, 'AI 助手').click();
+  await toolbar(page).click();
   await button(page, '继续').click();
   await expect(page.getByText('已完成确认的操作。')).toBeVisible();
   const [transfers, notices] = await page.evaluate(() =>
@@ -165,7 +185,7 @@ test('stops locally and reloads the pending task if cancellation loses its conne
     };
   });
   await login(page);
-  await button(page, 'AI 助手').click();
+  await toolbar(page).click();
   await send(page, task);
   await expect(button(page, '确认执行')).toBeVisible();
   await button(page, '停止').click();
@@ -184,7 +204,7 @@ test('streams a single reply and respects scrolling away from the latest text', 
 }) => {
   await page.setViewportSize({ width: 375, height: 640 });
   await login(page);
-  await button(page, 'AI 助手').click();
+  await toolbar(page).click();
   const feed = page.getByRole('region', { name: '对话', exact: true });
   const live = feed.locator('.ai-markdown[aria-busy="true"]');
   const question = '研发中心现在有几个人？';
@@ -217,7 +237,7 @@ test('streams a single reply and respects scrolling away from the latest text', 
 
 test('stopping mid-sentence prevents a late approval or a saved reply', async ({ page }) => {
   await login(page);
-  await button(page, 'AI 助手').click();
+  await toolbar(page).click();
   await send(page, task);
   const feed = page.getByRole('region', { name: '对话', exact: true });
   await expect(feed.locator('.ai-markdown[aria-busy="true"]')).toContainText('请核对');
@@ -225,8 +245,75 @@ test('stopping mid-sentence prevents a late approval or a saved reply', async ({
   await expect(feed.getByText('已停止', { exact: true })).toBeVisible();
   await expect(feed.locator('.ai-markdown')).toHaveCount(0);
   await page.reload();
-  await button(page, 'AI 助手').click();
+  await toolbar(page).click();
   await expect(feed.getByText('已停止', { exact: true })).toBeVisible();
   await expect(feed.locator('.ai-markdown')).toHaveCount(0);
   await expect(button(page, '确认执行')).toBeHidden();
+});
+
+// AI modified: launchers are actions, so the active page, tabs and unsent draft must survive a round trip.
+test('shares the assistant across sidebar, search, toolbar and shortcut without navigating', async ({
+  page,
+}) => {
+  await login(page);
+  const rail = sidebar(page);
+  await expect(rail).toBeVisible();
+  await expect(rail.locator('kbd')).toHaveText(/^(⌘|Ctrl) J$/);
+  expect(await rail.evaluate((node) => node.previousElementSibling?.getAttribute('href'))).toBe(
+    '/',
+  );
+  await page.locator('#app-sidebar').getByRole('link', { name: '用户管理' }).click();
+  await expect(page).toHaveURL(/\/system\/users$/);
+  const tabs = page.getByRole('navigation', { name: '已打开的页面' }).getByRole('link');
+  await expect(tabs).toHaveCount(2);
+  await rail.click();
+  await input(page).fill('保留未发出的任务');
+  await page.keyboard.press('Escape');
+  await expect(rail).toBeFocused();
+
+  const search = button(page, '搜索菜单');
+  await search.press('ControlOrMeta+k');
+  const query = page.getByRole('combobox', { name: '菜单名称' });
+  await query.fill('AI');
+  await expect(page.getByRole('option', { selected: true })).toHaveText('AI 助手');
+  await query.press('Enter');
+  await expect(input(page)).toHaveValue('保留未发出的任务');
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(search).toBeFocused();
+
+  await toolbar(page).click();
+  await expect(input(page)).toHaveValue('保留未发出的任务');
+  await page.keyboard.press('Escape');
+  await expect(toolbar(page)).toBeFocused();
+  await page.keyboard.press('Control+j');
+  await expect(input(page)).toHaveValue('保留未发出的任务');
+  await page.keyboard.press('Escape');
+  await expect(toolbar(page)).toBeFocused();
+  await expect(page).toHaveURL(/\/system\/users$/);
+  await expect(tabs).toHaveCount(2);
+  await button(page, '折叠侧栏').click();
+  await rail.hover();
+  await expect(page.getByRole('tooltip')).toContainText('AI 助手');
+  await rail.click();
+  await expect(input(page)).toHaveValue('保留未发出的任务');
+});
+
+test('keeps streaming while dismissed and waits for an explicit decision', async ({ page }) => {
+  await login(page);
+  await sidebar(page).click();
+  await send(page, task);
+  await expect(page.locator('.ai-markdown[aria-busy="true"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sidebar(page)).toBeFocused();
+  await expect(sidebar(page)).toHaveAttribute('data-ai-activity', 'running');
+  await expect(sidebar(page)).toHaveAttribute('aria-description', '待确认');
+  await expect(toolbar(page)).toHaveAttribute('data-ai-activity', 'approval');
+  await toolbar(page).click();
+  await expect(button(page, '确认执行')).toBeInViewport();
+  await button(page, '拒绝').click();
+  await expect(input(page)).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(sidebar(page)).toHaveAttribute('data-ai-activity', 'idle');
+  await expect(toolbar(page)).not.toHaveAttribute('aria-description');
 });

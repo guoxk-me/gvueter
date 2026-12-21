@@ -50,7 +50,7 @@ test('first login, admin operations, realtime delivery, audit download and logou
       roleId: role.id,
       enabled: true,
     });
-    await page.getByRole('button', { name: 'AI 助手' }).click();
+    await page.locator('#app-sidebar').getByRole('button', { name: 'AI 助手' }).click();
     await page.getByPlaceholder('描述任务，Enter 发送').fill('把测试成员调到测试部门并通知他');
     await page.getByRole('button', { name: '发送', exact: true }).click();
     await expect(page.getByText(/未分配部门 → 测试部门/)).toBeVisible();
@@ -82,7 +82,7 @@ test('first login, admin operations, realtime delivery, audit download and logou
     await expect(page.getByText('等待中断测试')).toBeVisible();
     await page.reload();
     await expect.poll(status).toBe('interrupted');
-    await page.getByRole('button', { name: 'AI 助手' }).click();
+    await page.locator('#app-sidebar').getByRole('button', { name: 'AI 助手' }).click();
     await page.getByRole('button', { name: '继续', exact: true }).click();
     await expect(page.getByText('等待中断测试')).toBeVisible();
     await page.getByRole('button', { name: '停止', exact: true }).click();

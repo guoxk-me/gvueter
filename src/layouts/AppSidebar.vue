@@ -18,11 +18,15 @@ import { useSession } from '../auth/session';
 import SidebarLink from './SidebarLink.vue';
 import SidebarGroup from './SidebarGroup.vue';
 import HeaderAccount from './HeaderAccount.vue';
+import type { AiActivity } from '@/features/ai/use-ai-assistant';
+import AiLauncher from '@/features/ai/AiLauncher.vue';
 defineProps<{
+  aiActivity?: AiActivity;
   collapsed: boolean;
   isModalOpen?: boolean;
   badges: Readonly<Record<MenuBadge, number>>;
 }>();
+const emit = defineEmits<{ assistant: [] }>();
 // AI modified: emit group changes to the persistent shell instead of resetting on each mount.
 const expandedGroups = defineModel<ExpandedMenuGroups>('expandedGroups', {
   required: true,
@@ -72,13 +76,17 @@ const menu = computed(() => visibleMenu(session.can));
             </p>
           </div>
         </div>
-        <SidebarLink
-          v-for="page in menu.roots"
-          :key="page.name"
-          :page="page"
-          :badges="badges"
-          :collapsed="collapsed"
-        />
+        <!-- AI modified: open the assistant in place, leaving the selected page and its tab intact. -->
+        <template v-for="page in menu.roots" :key="page.name">
+          <SidebarLink :page="page" :badges="badges" :collapsed="collapsed" />
+          <AiLauncher
+            v-if="aiActivity && page.name === 'home'"
+            sidebar
+            :collapsed="collapsed"
+            :activity="aiActivity"
+            @open="emit('assistant')"
+          />
+        </template>
         <div
           v-if="menu.groups.length"
           class="shell-section shell-section--group"

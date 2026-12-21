@@ -2,6 +2,7 @@ export default {
   shell: {
     ai: {
       title: 'AI 助手',
+      awaitingApproval: '待确认',
       chat: '对话',
       history: '历史任务',
       newChat: '新会话',

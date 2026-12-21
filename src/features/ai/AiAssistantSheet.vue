@@ -44,8 +44,11 @@ import { runStatusBadgeClass } from './tool-labels';
 
 defineProps<{ model: string }>();
 const emit = defineEmits<{ close: [] }>();
+// AI modified: the shell owns visibility so a dismissed sheet keeps its task and unsent draft.
+const isOpen = defineModel<boolean>('open', { required: true });
 const { t } = useAppI18n();
 const {
+  activity,
   phase,
   conversation,
   conversations,
@@ -64,10 +67,10 @@ const {
   start,
   stop,
   retry,
-} = useAiAssistant();
+} = useAiAssistant(isOpen);
+defineExpose({ activity });
 const { data: threads, isError: hasListError, isFetching: isListing, refetch } = conversations;
-const isOpen = ref(true),
-  tab = ref('chat');
+const tab = ref('chat');
 const operation = ref<'rename' | 'delete'>();
 const title = ref(''),
   isSaving = ref(false),
@@ -161,9 +164,14 @@ function followLatest() {
   panel.scrollTop = panel.scrollHeight;
   lastScrollTop = panel.scrollTop;
 }
+// AI modified: the scroll container is recreated when reopening a conversation.
+watch(feed, (panel) => {
+  if (panel) void nextTick(followLatest);
+});
 watch(
   [() => lastRun.value?.id, tab, phase, replies, () => lastRun.value?.steps.length],
   ([id, section], [previousId, previousSection]) => {
+    if (!isOpen.value) return;
     // A token can arrive after an upward gesture but before the browser dispatches scroll.
     if (id === previousId && section === previousSection) {
       trackScroll();

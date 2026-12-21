@@ -3,8 +3,6 @@
 import {
   computed,
   defineComponent,
-  defineAsyncComponent,
-  inject,
   h,
   nextTick,
   provide,
@@ -25,7 +23,7 @@ import { PanelLeftClose, PanelRightClose, Shrink } from '@lucide/vue';
 import { useEventListener, useMediaQuery } from '@vueuse/core';
 import { useSession } from '../auth/session';
 import { requestScreenLockKey, useShellNavigation } from './use-shell-navigation';
-import { useOverlayFocus } from './use-overlay-focus';
+import AiWorkspace from './AiWorkspace.vue';
 import { useAppI18n } from '../locales';
 import WorkspaceStatus from './WorkspaceStatus.vue';
 import RouteProgressBar from './RouteProgressBar.vue';
@@ -35,8 +33,6 @@ import AppTabs from './AppTabs.vue';
 import MenuSearch from './MenuSearch.vue';
 import DisplayPreferences from './DisplayPreferences.vue';
 import MobileNavigation from './MobileNavigation.vue';
-import { getAiStatus, aiQueryKeys } from '@/api/ai';
-import { loadAgentToolsKey } from '@/composables/webmcp/use-webmcp-tool';
 import { useQuery } from '@tanstack/vue-query';
 import { getUnreadNotificationCount, notificationQueryKeys } from '@/api/notifications';
 import { menuAncestors, type ExpandedMenuGroups, type MenuGroup } from '../router/page-meta';
@@ -44,49 +40,13 @@ const props = defineProps<{ canRememberPreferences: boolean; locked?: boolean }>
 const emit = defineEmits<{ resetPreferences: []; lock: [] }>();
 const { t } = useAppI18n();
 const session = useSession();
-// AI modified: only load the catalog and assistant for an authorized, unlocked workspace.
-const AiAssistantSheet = defineAsyncComponent(() => import('@/features/ai/AiAssistantSheet.vue'));
-const loadTools = inject(loadAgentToolsKey, null);
-const isAiOpen = shallowRef(false);
-const restoreAiFocus = useOverlayFocus(isAiOpen, 'button[data-shell-trigger="ai"]');
-const isLoadingTools = shallowRef(false);
+// AI modified: unmount the entire assistant when the account changes, locks or loses access.
+const aiWorkspace = useTemplateRef<InstanceType<typeof AiWorkspace>>('aiWorkspace');
 const aiContext = computed(() =>
   !props.locked && session.can({ action: 'read', subject: 'Ai' })
     ? (session.identity.value?.context ?? '')
     : '',
 );
-const status = useQuery({
-  queryKey: computed(() => aiQueryKeys.status(aiContext.value)),
-  enabled: computed(() => !!aiContext.value),
-  queryFn: ({ signal }) => getAiStatus(signal),
-  retry: false,
-  staleTime: 300000,
-});
-const canUseAi = computed(() => !!aiContext.value && status.data.value?.enabled === true);
-watch(
-  [aiContext, canUseAi],
-  () => {
-    isAiOpen.value = false;
-  },
-  { flush: 'sync' },
-);
-async function openAi() {
-  if (isLoadingTools.value || !canUseAi.value || !loadTools) return;
-  const context = aiContext.value;
-  isLoadingTools.value = true;
-  try {
-    await loadTools();
-    if (context === aiContext.value && canUseAi.value) isAiOpen.value = true;
-  } catch {
-    toast.error(t('shell.ai.loadError'));
-  } finally {
-    isLoadingTools.value = false;
-  }
-}
-function closeAi() {
-  isAiOpen.value = false;
-  restoreAiFocus();
-}
 // AI modified: sidebar and command-palette badges share the bell's account-scoped count.
 const unread = useQuery({
   queryKey: computed(() => notificationQueryKeys.unreadCount(session.identity.value?.context)),
@@ -247,9 +207,17 @@ useEventListener(document, 'keydown', (event) => {
     void setContentFullscreen(false);
     return;
   }
+  const isAiShortcut =
+    event.key.toLowerCase() === 'j' &&
+    aiWorkspace.value?.activity &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !event.repeat &&
+    !event.isComposing &&
+    !event.defaultPrevented;
   if (
     (event.metaKey || event.ctrlKey) &&
-    (event.key.toLowerCase() === 'k' || (event.key.toLowerCase() === 'j' && canUseAi.value)) &&
+    (event.key.toLowerCase() === 'k' || isAiShortcut) &&
     !isNavigationOpen.value &&
     !isPreferencesOpen.value &&
     // AI modified: open editors and confirmation dialogs own their keyboard shortcuts.
@@ -259,7 +227,7 @@ useEventListener(document, 'keydown', (event) => {
     )
   ) {
     event.preventDefault();
-    if (event.key.toLowerCase() === 'j') void openAi();
+    if (isAiShortcut) void aiWorkspace.value?.open();
     else openSearch();
   }
 });
@@ -279,6 +247,8 @@ useEventListener(document, 'keydown', (event) => {
     <!-- AI modified: the seam control shares the animated grid column instead of running a separate position transition. -->
     <div v-if="!isMobile" v-show="!isContentFullscreen" class="relative min-h-0 min-w-0">
       <AppSidebar
+        :ai-activity="aiWorkspace?.activity"
+        @assistant="aiWorkspace?.open()"
         :badges="menuBadges"
         v-model:expanded-groups="expandedGroups"
         :collapsed="collapsed"
@@ -311,8 +281,8 @@ useEventListener(document, 'keydown', (event) => {
           :parents="parentGroups"
           :parent-page="pageRoutes.find((page) => page.name === currentPage?.meta.parentPage)"
           :show-maximize="!showTabs"
-          :show-ai="canUseAi"
-          @assistant="openAi"
+          :ai-activity="aiWorkspace?.activity"
+          @assistant="aiWorkspace?.open()"
           @maximize="setContentFullscreen(true)"
           :is-navigation-open="isNavigationOpen"
           @menu="isNavigationOpen = true"
@@ -368,6 +338,8 @@ useEventListener(document, 'keydown', (event) => {
       </div>
     </div>
     <MobileNavigation
+      :ai-activity="aiWorkspace?.activity"
+      @assistant="aiWorkspace?.open()"
       :badges="menuBadges"
       v-model:open="isNavigationOpen"
       v-model:expanded-groups="expandedGroups"
@@ -375,13 +347,16 @@ useEventListener(document, 'keydown', (event) => {
       :is-modal-open="isSearchOpen || isPreferencesOpen"
     />
     <DiscardDialog ref="discardConfirmation" />
-    <AiAssistantSheet
-      v-if="canUseAi && isAiOpen"
+    <AiWorkspace
+      v-if="aiContext"
+      ref="aiWorkspace"
       :key="aiContext"
-      :model="status.data.value?.model ?? ''"
-      @close="closeAi"
+      :context="aiContext"
+      :owner="owner"
     />
     <MenuSearch
+      :show-ai="!!aiWorkspace?.activity"
+      @assistant="aiWorkspace?.open()"
       :group="searchGroup"
       :badges="menuBadges"
       v-model:open="isSearchOpen"

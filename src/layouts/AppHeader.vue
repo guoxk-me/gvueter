@@ -10,7 +10,6 @@ import { ColorModeSwitcher, LocaleSwitcher } from '@/components/preferences';
 
 import {
   ChevronRight,
-  Sparkles,
   Search,
   SlidersHorizontal,
   Maximize,
@@ -23,13 +22,15 @@ import { toast } from 'vue-sonner';
 import { useAppI18n } from '../locales';
 import { useTabActive } from '@/composables/use-tab-lifecycle';
 import HeaderNotifications from './HeaderNotifications.vue';
+import type { AiActivity } from '@/features/ai/use-ai-assistant';
+import AiLauncher from '@/features/ai/AiLauncher.vue';
 defineProps<{
+  aiActivity?: AiActivity;
   title: string;
   parents: MenuGroup[];
   parentPage?: ShellPage;
   isNavigationOpen: boolean;
   showMaximize: boolean;
-  showAi?: boolean;
 }>();
 const emit = defineEmits<{
   search: [group?: MenuGroup];
@@ -123,11 +124,10 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
       </h1>
     </nav>
     <!-- AI modified: keep compact spacing across tools so mobile 320px viewports stay overflow-free. -->
-    <!-- AI modified: reserve room for the title at 320px and keep the search-to-bell tab order. -->
     <div
       class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1 md:gap-2"
       :class="
-        showAi &&
+        aiActivity &&
         workspaceActive &&
         (showMaximize
           ? 'max-[360px]:gap-0 max-[360px]:[&>button]:w-[34px]'
@@ -136,24 +136,6 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
     >
       <!-- AI modified: shared delayed hints support pointer and keyboard users without changing toolbar spacing. -->
       <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>
-        <Tooltip v-if="showAi && workspaceActive">
-          <TooltipTrigger as-child>
-            <Button
-              variant="ghost"
-              size="icon"
-              data-shell-trigger="ai"
-              class="size-10 rounded-lg text-primary hover:bg-accent hover:text-accent-foreground md:size-9"
-              :aria-label="t('shell.ai.title')"
-              :aria-keyshortcuts="isMac ? 'Meta+J' : 'Control+J'"
-              @click="emit('assistant')"
-              ><Sparkles aria-hidden="true"
-            /></Button>
-          </TooltipTrigger>
-
-          <TooltipContent side="bottom" :side-offset="8" class="shell-popover">
-            {{ t('shell.ai.title') }} · {{ isMac ? '⌘' : 'Ctrl' }} J
-          </TooltipContent>
-        </Tooltip>
         <!-- AI modified: size the translated hint and shortcut together to keep adjacent tools clear. -->
         <Button
           variant="ghost"
@@ -172,6 +154,12 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
             >{{ isMac ? '⌘ K' : 'Ctrl K' }}</kbd
           >
         </Button>
+        <!-- AI modified: match Lite's visual and keyboard order by placing AI directly after search. -->
+        <AiLauncher
+          v-if="aiActivity && workspaceActive"
+          :activity="aiActivity"
+          @open="emit('assistant')"
+        />
         <Button
           v-if="showMaximize"
           variant="ghost"

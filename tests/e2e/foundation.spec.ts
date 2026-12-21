@@ -995,7 +995,11 @@ test('header hints and fullscreen state follow pointer, keyboard and browser act
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tooltip')).toBeHidden();
   await page.mouse.move(600, 400);
+  const assistant = page.locator('header').getByRole('button', { name: 'AI 助手', exact: true });
+  await expect(assistant).toBeVisible();
   await page.getByRole('button', { name: '搜索菜单', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(assistant).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: /^打开站内通知/ })).toBeFocused();
   await page.keyboard.press('Tab');
