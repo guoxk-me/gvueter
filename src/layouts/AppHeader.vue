@@ -134,37 +134,44 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
           : 'max-[360px]:gap-0 max-[360px]:[&>button]:w-9')
       "
     >
-      <Button
-        v-if="showAi && workspaceActive"
-        variant="ghost"
-        size="icon"
-        class="size-10 rounded-lg text-primary md:size-9"
-        :aria-label="t('shell.ai.title')"
-        :aria-keyshortcuts="isMac ? 'Meta+J' : 'Control+J'"
-        :title="t('shell.ai.title') + ' · ' + (isMac ? '⌘' : 'Ctrl') + ' J'"
-        @click="emit('assistant')"
-        ><Sparkles aria-hidden="true"
-      /></Button>
-      <!-- AI modified: size the translated hint and shortcut together to keep adjacent tools clear. -->
-      <Button
-        variant="ghost"
-        type="button"
-        data-shell-trigger="menu-search"
-        :aria-label="t('nav.search.buttonLabel')"
-        :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'"
-        class="flex size-10 items-center justify-center gap-2 rounded-lg text-[13px] text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:size-9 lg:mr-1 lg:w-fit lg:min-w-[208px] lg:max-w-72 lg:justify-start lg:border-0 lg:bg-secondary lg:px-3 lg:hover:bg-border/70"
-        @click="emit('search')"
-      >
-        <Search :size="16" aria-hidden="true" /><span class="hidden min-w-0 truncate lg:inline">{{
-          t('nav.search.triggerPlaceholder')
-        }}</span
-        ><kbd
-          class="ml-auto hidden shrink-0 pl-2 font-sans text-xs text-muted-foreground/80 lg:block"
-          >{{ isMac ? '⌘ K' : 'Ctrl K' }}</kbd
-        >
-      </Button>
       <!-- AI modified: shared delayed hints support pointer and keyboard users without changing toolbar spacing. -->
       <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>
+        <Tooltip v-if="showAi && workspaceActive">
+          <TooltipTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon"
+              data-shell-trigger="ai"
+              class="size-10 rounded-lg text-primary hover:bg-accent hover:text-accent-foreground md:size-9"
+              :aria-label="t('shell.ai.title')"
+              :aria-keyshortcuts="isMac ? 'Meta+J' : 'Control+J'"
+              @click="emit('assistant')"
+              ><Sparkles aria-hidden="true"
+            /></Button>
+          </TooltipTrigger>
+
+          <TooltipContent side="bottom" :side-offset="8" class="shell-popover">
+            {{ t('shell.ai.title') }} · {{ isMac ? '⌘' : 'Ctrl' }} J
+          </TooltipContent>
+        </Tooltip>
+        <!-- AI modified: size the translated hint and shortcut together to keep adjacent tools clear. -->
+        <Button
+          variant="ghost"
+          type="button"
+          data-shell-trigger="menu-search"
+          :aria-label="t('nav.search.buttonLabel')"
+          :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'"
+          class="flex size-10 items-center justify-center gap-2 rounded-lg text-[13px] text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:size-9 lg:mr-1 lg:w-fit lg:min-w-[208px] lg:max-w-72 lg:justify-start lg:border-0 lg:bg-secondary lg:px-3 lg:hover:bg-border/70"
+          @click="emit('search')"
+        >
+          <Search :size="16" aria-hidden="true" /><span class="hidden min-w-0 truncate lg:inline">{{
+            t('nav.search.triggerPlaceholder')
+          }}</span
+          ><kbd
+            class="ml-auto hidden shrink-0 pl-2 font-sans text-xs text-muted-foreground/80 lg:block"
+            >{{ isMac ? '⌘ K' : 'Ctrl K' }}</kbd
+          >
+        </Button>
         <Button
           v-if="showMaximize"
           variant="ghost"

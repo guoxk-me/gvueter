@@ -27,6 +27,14 @@ test('checks both changes, resumes the pending batch and starts a fresh task fro
   await button(page, '继续').click();
   await button(page, '确认执行').click();
   await expect(page.getByText('已完成确认的操作。')).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: 'AI 助手' });
+  await expect(dialog).toHaveClass(/shell-theme/);
+  const stepsToggle = page.getByRole('button', { name: /已完成 .* 步/ });
+  await expect(stepsToggle).toHaveAttribute('aria-expanded', 'false');
+  await stepsToggle.click();
+  await expect(stepsToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(dialog.getByText('查询组织架构')).toBeVisible();
+  await expect(dialog.getByText('调动成员')).toBeVisible();
   await page.getByRole('tab', { name: '历史任务' }).click();
   await page.getByPlaceholder('搜索历史任务').fill('林微');
   await button(page, '筛选').click();
@@ -38,6 +46,7 @@ test('checks both changes, resumes the pending batch and starts a fresh task fro
   await expect(page.getByText('已拒绝，未执行变更。')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'AI 助手' })).toBeHidden();
+  await expect(button(page, 'AI 助手')).toBeFocused();
   await page.keyboard.press('Control+j');
   await expect(input(page)).toBeVisible();
 });

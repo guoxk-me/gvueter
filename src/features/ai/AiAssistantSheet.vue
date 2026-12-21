@@ -1,28 +1,36 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import {
-  Check,
-  Circle,
+  AlertCircle,
+  ArrowRight,
+  ArrowRightLeft,
+  Eye,
+  History,
   LoaderCircle,
+  PenLine,
   Plus,
+  RotateCcw,
+  Search,
   SendHorizontal,
   Sparkles,
   Square,
-  X,
-  PenLine,
   Trash2,
+  X,
+  Zap,
 } from '@lucide/vue';
 import { useAppI18n } from '@/locales';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
-  SelectTrigger,
   SelectContent,
   SelectItem,
+  SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
 import { deleteConversation, renameConversation, type AiRun } from '@/api/ai';
@@ -30,6 +38,8 @@ import { useAiAssistant } from './use-ai-assistant';
 import AiMarkdown from './AiMarkdown.vue';
 import AiApprovalCard from './AiApprovalCard.vue';
 import AiRunHistory from './AiRunHistory.vue';
+import AiStepList from './AiStepList.vue';
+import { runStatusBadgeClass } from './tool-labels';
 
 defineProps<{ model: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -70,6 +80,12 @@ const conversationOptions = computed(() => {
     ? [current, ...options]
     : options;
 });
+const quickPrompts = [
+  { key: 'exampleRead', icon: Search },
+  { key: 'exampleWrite', icon: ArrowRightLeft },
+  { key: 'exampleHistory', icon: History },
+] as const;
+
 function selectConversation(id: unknown) {
   if (typeof id !== 'string' || isBusy.value) return;
   operation.value = undefined;
@@ -118,30 +134,31 @@ watch(
 function close(next: boolean) {
   if (!next && canClose.value) isOpen.value = false;
 }
-function toolLabel(name: string) {
-  if (name === 'departments_transfer_members') return t('shell.ai.transfer');
-  if (name === 'announcements_publish') return t('shell.ai.publish');
-  return name.replace(/^gvueter_/, '').replaceAll('_', ' ');
-}
 </script>
+
 <template>
   <Sheet :open="isOpen" @update:open="close">
     <SheetContent
-      class="gap-0 px-0 pb-0 sm:max-w-[480px]"
-      :show-close-button="canClose"
-      @close-auto-focus="emit('close')"
+      overlay-class="shell-overlay"
+      :show-close-button="false"
+      class="shell-theme shell-drawer gap-0 bg-card p-0 shadow-[var(--shell-shadow-popover)] sm:max-w-[520px]"
+      @close-auto-focus.prevent="emit('close')"
       @escape-key-down="!canClose && $event.preventDefault()"
       @interact-outside="!canClose && $event.preventDefault()"
     >
-      <div class="flex items-center gap-3 px-5 pr-12">
-        <div class="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary">
-          <Sparkles class="size-5" />
+      <div class="flex shrink-0 items-center gap-3 border-b border-border/70 px-5 py-3.5">
+        <div
+          class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15"
+        >
+          <Sparkles class="size-4.5" aria-hidden="true" />
         </div>
         <div class="min-w-0 flex-1">
-          <SheetTitle>{{ t('shell.ai.title') }}</SheetTitle
-          ><SheetDescription class="truncate text-xs">{{
-            model === 'mock' ? t('shell.ai.demo') : model
-          }}</SheetDescription>
+          <SheetTitle class="text-sm leading-5 font-semibold text-foreground">
+            {{ t('shell.ai.title') }}
+          </SheetTitle>
+          <SheetDescription class="mt-0.5 truncate text-xs text-muted-foreground">
+            {{ model === 'mock' ? t('shell.ai.demo') : model }}
+          </SheetDescription>
         </div>
         <Button
           variant="outline"
@@ -152,68 +169,113 @@ function toolLabel(name: string) {
             tab = 'chat';
             operation = undefined;
           "
-          ><Plus />{{ t('shell.ai.newChat') }}</Button
         >
+          <Plus aria-hidden="true" />
+          {{ t('shell.ai.newChat') }}
+        </Button>
+        <Button
+          v-if="canClose"
+          variant="ghost"
+          size="icon-sm"
+          class="size-9 text-muted-foreground hover:text-foreground md:size-8"
+          :aria-label="t('common.close')"
+          @click="close(false)"
+        >
+          <X class="size-4" aria-hidden="true" />
+        </Button>
       </div>
-      <Tabs v-model="tab" class="mt-4 flex min-h-0 flex-1 flex-col">
-        <TabsList class="mx-5 grid w-auto grid-cols-2"
-          ><TabsTrigger value="chat">{{ t('shell.ai.chat') }}</TabsTrigger
-          ><TabsTrigger value="history" :disabled="isBusy || isSaving">{{
-            t('shell.ai.history')
-          }}</TabsTrigger></TabsList
-        >
-        <TabsContent value="history" class="min-h-0 flex-1 p-5"
-          ><AiRunHistory @open="selectConversation" @repeat="repeat"
-        /></TabsContent>
+
+      <Tabs v-model="tab" class="flex min-h-0 flex-1 flex-col">
+        <div class="shrink-0 border-b border-border/60 px-5 py-2.5">
+          <TabsList class="grid h-9 w-full grid-cols-2 rounded-lg border-b-0 bg-secondary/75 p-1">
+            <TabsTrigger
+              value="chat"
+              class="h-7 justify-center rounded-md text-xs font-medium text-muted-foreground transition-colors data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-2xs"
+            >
+              {{ t('shell.ai.chat') }}
+            </TabsTrigger>
+            <TabsTrigger
+              value="history"
+              :disabled="isBusy || isSaving"
+              class="h-7 justify-center rounded-md text-xs font-medium text-muted-foreground transition-colors data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-2xs"
+            >
+              {{ t('shell.ai.history') }}
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent value="history" class="min-h-0 flex-1 bg-background/40 p-4 sm:p-5">
+          <AiRunHistory @open="selectConversation" @repeat="repeat" />
+        </TabsContent>
+
         <TabsContent value="chat" class="flex min-h-0 flex-1 flex-col">
-          <div v-if="hasListError" role="alert" class="px-5">
-            {{ t('shell.ai.loadError')
-            }}<Button :disabled="isListing" variant="ghost" @click="refetch()">{{
-              t('shell.ai.retry')
-            }}</Button>
+          <div v-if="hasListError" class="shrink-0 border-b border-border/60 px-5 py-2.5">
+            <Alert variant="destructive" class="items-center">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription class="flex items-center justify-between gap-2">
+                <span>{{ t('shell.ai.loadError') }}</span>
+                <Button size="sm" variant="outline" :disabled="isListing" @click="refetch()">
+                  {{ t('shell.ai.retry') }}
+                </Button>
+              </AlertDescription>
+            </Alert>
           </div>
+
           <div
             v-else-if="conversationOptions.length"
-            class="flex items-center gap-1 border-b px-5 py-3"
+            class="flex shrink-0 items-center gap-1.5 border-b border-border/60 bg-muted/20 px-5 py-2"
           >
             <Select
               :model-value="conversation?.id ?? ''"
               :disabled="isBusy || isSaving"
               @update:model-value="selectConversation"
             >
-              <SelectTrigger class="h-10 min-w-0 flex-1" :aria-label="t('shell.ai.conversations')"
-                ><SelectValue class="truncate" :placeholder="t('shell.ai.conversations')"
-              /></SelectTrigger>
+              <SelectTrigger
+                class="h-9 min-w-0 flex-1 text-xs md:h-8"
+                :aria-label="t('shell.ai.conversations')"
+              >
+                <SelectValue class="truncate" :placeholder="t('shell.ai.conversations')" />
+              </SelectTrigger>
               <SelectContent
-                ><SelectItem
+                position="popper"
+                :collision-padding="8"
+                class="shell-theme shell-popover"
+              >
+                <SelectItem
                   v-for="entry in conversationOptions"
                   :key="entry.id"
-                  class="min-h-10 max-w-[75vw]"
+                  class="max-w-[75vw]"
                   :value="entry.id"
-                  ><span class="line-clamp-2">{{ entry.title }}</span></SelectItem
-                ></SelectContent
-              >
+                >
+                  <span class="line-clamp-2">{{ entry.title }}</span>
+                </SelectItem>
+              </SelectContent>
             </Select>
+
             <template v-if="threads && threads.total > 20">
               <Button
                 variant="ghost"
                 size="sm"
                 :disabled="conversationPage <= 1 || isListing"
                 @click="conversationPage--"
-                >{{ t('shell.ai.previous') }}</Button
               >
+                {{ t('shell.ai.previous') }}
+              </Button>
               <Button
                 variant="ghost"
                 size="sm"
                 :disabled="conversationPage * 20 >= threads.total || isListing"
                 @click="conversationPage++"
-                >{{ t('shell.ai.next') }}</Button
               >
+                {{ t('shell.ai.next') }}
+              </Button>
             </template>
+
             <template v-if="conversation">
               <Button
                 variant="ghost"
                 size="icon-sm"
+                class="size-8 text-muted-foreground hover:text-foreground"
                 :disabled="isBusy || isSaving"
                 :aria-label="t('shell.ai.rename')"
                 @click="
@@ -221,134 +283,232 @@ function toolLabel(name: string) {
                   operation = 'rename';
                   saveFailed = false;
                 "
-                ><PenLine
-              /></Button>
+              >
+                <PenLine aria-hidden="true" />
+              </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
+                class="size-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 :disabled="isBusy || isSaving"
                 :aria-label="t('shell.ai.remove')"
                 @click="
                   operation = 'delete';
                   saveFailed = false;
                 "
-                ><Trash2
-              /></Button>
+              >
+                <Trash2 aria-hidden="true" />
+              </Button>
             </template>
           </div>
-          <div v-if="operation" class="flex flex-wrap items-center gap-2 border-b px-5 py-2">
-            <Input
-              v-if="operation === 'rename'"
-              :model-value="title"
-              @update:model-value="title = String($event)"
-              maxlength="128"
-              :aria-label="t('shell.ai.rename')"
-            />
-            <p v-else>{{ t('shell.ai.confirmDelete') }}</p>
-            <Button variant="ghost" :disabled="isSaving" @click="operation = undefined">{{
-              t('shell.ai.back')
-            }}</Button
-            ><Button :disabled="isSaving || (operation === 'rename' && !title.trim())" @click="save"
-              ><LoaderCircle v-if="isSaving" class="animate-spin" />{{
-                operation === 'rename' ? t('shell.ai.save') : t('shell.ai.remove')
-              }}</Button
-            >
-            <p v-if="saveFailed" role="alert">{{ t('shell.ai.loadError') }}</p>
+
+          <div
+            v-if="operation"
+            class="shrink-0 space-y-2 border-b px-5 py-2.5"
+            :class="
+              operation === 'delete'
+                ? 'border-destructive/20 bg-destructive/6'
+                : 'border-border/70 bg-muted/30'
+            "
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              <Input
+                v-if="operation === 'rename'"
+                :model-value="title"
+                @update:model-value="title = String($event)"
+                class="min-w-40 flex-1 bg-card"
+                maxlength="128"
+                :aria-label="t('shell.ai.rename')"
+                @keydown.enter="title.trim() && save()"
+              />
+              <p v-else class="flex-1 text-xs font-medium text-destructive">
+                {{ t('shell.ai.confirmDelete') }}
+              </p>
+              <div class="flex items-center gap-1.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  :disabled="isSaving"
+                  @click="operation = undefined"
+                >
+                  {{ t('shell.ai.back') }}
+                </Button>
+                <Button
+                  size="sm"
+                  :variant="operation === 'delete' ? 'destructive' : 'default'"
+                  :disabled="isSaving || (operation === 'rename' && !title.trim())"
+                  @click="save"
+                >
+                  <LoaderCircle v-if="isSaving" class="animate-spin" aria-hidden="true" />
+                  {{ operation === 'rename' ? t('shell.ai.save') : t('shell.ai.remove') }}
+                </Button>
+              </div>
+            </div>
+            <Alert v-if="saveFailed" variant="destructive">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription>{{ t('shell.ai.loadError') }}</AlertDescription>
+            </Alert>
           </div>
+
           <div
             ref="feed"
-            class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 [overflow-wrap:anywhere]"
+            class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-background/40 px-4 py-4 [overflow-wrap:anywhere] [scrollbar-width:thin] sm:px-5"
           >
             <div
               v-if="!conversation && !isBusy && !error"
-              class="flex h-full min-h-fit flex-col items-start justify-center gap-3 py-5"
+              class="flex h-full min-h-fit flex-col items-center justify-center gap-5 py-6 text-center"
             >
-              <h3 class="text-xl font-semibold tracking-tight">{{ t('shell.ai.empty') }}</h3>
-              <p class="mb-2 leading-6 text-muted-foreground">{{ t('shell.ai.hint') }}</p>
-              <Button
-                v-for="key in ['exampleRead', 'exampleWrite', 'exampleHistory']"
-                :key="key"
-                variant="outline"
-                class="h-auto min-h-10 max-w-full justify-start rounded-xl py-2 text-left whitespace-normal"
-                @click="draft = t('shell.ai.' + key)"
-                >{{ t('shell.ai.' + key) }}</Button
-              >
+              <div class="flex flex-col items-center gap-2.5">
+                <div
+                  class="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15"
+                >
+                  <Sparkles class="size-6" aria-hidden="true" />
+                </div>
+                <h3 class="text-lg font-semibold tracking-tight text-foreground">
+                  {{ t('shell.ai.empty') }}
+                </h3>
+                <p class="max-w-xs text-xs leading-5 text-muted-foreground">
+                  {{ t('shell.ai.hint') }}
+                </p>
+              </div>
+              <div class="flex w-full flex-col gap-2">
+                <Button
+                  v-for="item in quickPrompts"
+                  :key="item.key"
+                  variant="ghost"
+                  class="group h-auto min-h-11 w-full justify-start gap-2.5 rounded-xl border border-border/80 bg-card px-3.5 py-2.5 text-left text-xs font-normal whitespace-normal text-foreground shadow-2xs transition-colors hover:border-primary/35 hover:bg-accent/50"
+                  @click="draft = t('shell.ai.' + item.key)"
+                >
+                  <component
+                    :is="item.icon"
+                    class="size-4 shrink-0 text-primary/80 transition-colors group-hover:text-primary"
+                    aria-hidden="true"
+                  />
+                  <span class="min-w-0 flex-1 leading-5">{{ t('shell.ai.' + item.key) }}</span>
+                  <ArrowRight
+                    class="size-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                    aria-hidden="true"
+                  />
+                </Button>
+              </div>
             </div>
+
             <template v-for="run in conversation?.runs" :key="run.id">
               <p
-                class="ml-auto w-fit max-w-[88%] rounded-2xl rounded-br-sm bg-secondary px-4 py-2.5 leading-6 whitespace-pre-wrap"
+                class="ml-auto w-fit max-w-[86%] rounded-2xl rounded-br-sm bg-primary px-3.5 py-2.5 text-sm leading-6 whitespace-pre-wrap text-primary-foreground shadow-2xs"
               >
                 {{ run.goal }}
               </p>
-              <div
+
+              <AiStepList
                 v-if="run.steps.length"
-                class="space-y-2 rounded-xl border px-3 py-3 text-xs text-muted-foreground"
-                :aria-label="t('shell.ai.details')"
-              >
-                <div v-for="step in run.steps" :key="step.callId" class="flex items-center gap-2">
-                  <Check v-if="step.status === 'succeeded'" class="size-4 text-emerald-600" /><X
-                    v-else-if="['failed', 'rejected'].includes(step.status)"
-                    class="size-4 text-destructive"
-                  /><Circle v-else class="size-3" />
-                  <span class="flex-1">{{ toolLabel(step.toolName) }}</span
-                  ><span>{{ t('shell.ai.' + step.status) }}</span>
-                </div>
-              </div>
-              <template v-for="(message, index) in conversation?.messages" :key="index"
-                ><AiMarkdown
+                :steps="run.steps"
+                :run-status="run.status"
+                :active="isBusy && run.id === lastRun?.id"
+                :waiting-approval="phase === 'approval' && run.id === lastRun?.id"
+              />
+
+              <template v-for="(message, index) in conversation?.messages" :key="index">
+                <div
                   v-if="message.runId === run.id && message.role === 'assistant' && message.content"
-                  :text="message.content"
-              /></template>
-              <p
+                  class="flex items-start gap-2.5"
+                >
+                  <div
+                    class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
+                    aria-hidden="true"
+                  >
+                    <Sparkles class="size-3.5" />
+                  </div>
+                  <div
+                    class="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-border/65 bg-card px-3.5 py-2.5 shadow-2xs"
+                  >
+                    <AiMarkdown :text="message.content" />
+                  </div>
+                </div>
+              </template>
+
+              <div
                 v-if="run.status === 'cancelled' || run.status === 'limit'"
-                class="text-muted-foreground"
+                class="flex items-center pl-8"
               >
-                {{ t('shell.ai.' + run.status) }}
-              </p>
+                <Badge variant="outline" :class="runStatusBadgeClass(run.status)">
+                  {{ t('shell.ai.' + run.status) }}
+                </Badge>
+              </div>
             </template>
-            <AiMarkdown v-if="answer" :text="answer" />
+
+            <div v-if="answer" class="flex items-start gap-2.5">
+              <div
+                class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
+                aria-hidden="true"
+              >
+                <Sparkles class="size-3.5" />
+              </div>
+              <div
+                class="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-border/65 bg-card px-3.5 py-2.5 shadow-2xs"
+              >
+                <AiMarkdown :text="answer" />
+              </div>
+            </div>
+
             <AiApprovalCard
               v-if="proposals.length"
               :changes="proposals"
               :busy="phase !== 'approval'"
               @decide="respond"
             />
+
             <p
               v-else-if="isBusy"
               role="status"
-              class="flex items-center gap-2 text-muted-foreground"
+              class="flex items-center gap-2 pl-8 text-xs text-muted-foreground"
             >
-              <LoaderCircle class="size-4 animate-spin" />{{ t('shell.ai.' + phase) }}
+              <LoaderCircle class="size-3.5 animate-spin text-primary" aria-hidden="true" />
+              <span>{{ t('shell.ai.' + phase) }}</span>
             </p>
-            <div
-              v-if="error"
-              role="alert"
-              class="flex items-center justify-between gap-2 rounded-lg bg-destructive/5 p-3 text-destructive"
-            >
-              {{ error
-              }}<Button
-                v-if="pending || draft || error === t('shell.ai.loadError')"
-                size="sm"
-                variant="outline"
-                :disabled="isBusy"
-                @click="retry"
-                >{{ t('shell.ai.retry') }}</Button
-              >
-            </div>
+
+            <Alert v-if="error" variant="destructive" class="items-center">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription class="flex items-center justify-between gap-2">
+                <span>{{ error }}</span>
+                <Button
+                  v-if="pending || draft || error === t('shell.ai.loadError')"
+                  size="sm"
+                  variant="outline"
+                  :disabled="isBusy"
+                  @click="retry"
+                >
+                  {{ t('shell.ai.retry') }}
+                </Button>
+              </AlertDescription>
+            </Alert>
+
             <div
               v-else-if="pending && !isBusy"
-              class="flex items-center justify-between gap-2 rounded-lg bg-muted p-3"
+              class="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-foreground"
             >
-              {{
-                t('shell.ai.resumeProgress', {
-                  count: pending.steps.filter((step) => step.finishedAt).length,
-                })
-              }}<Button size="sm" @click="start(true)">{{ t('shell.ai.resume') }}</Button>
+              <span class="flex items-center gap-2">
+                <RotateCcw
+                  class="size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                  aria-hidden="true"
+                />
+                <span>
+                  {{
+                    t('shell.ai.resumeProgress', {
+                      count: pending.steps.filter((step) => step.finishedAt).length,
+                    })
+                  }}
+                </span>
+              </span>
+              <Button size="sm" @click="start(true)">{{ t('shell.ai.resume') }}</Button>
             </div>
           </div>
-          <div class="border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+
+          <div
+            class="shrink-0 border-t border-border/70 bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5"
+          >
             <div
-              class="rounded-xl border bg-background p-2 focus-within:ring-2 focus-within:ring-ring/40"
+              class="rounded-xl border border-border bg-background/70 p-2 transition-colors focus-within:border-ring focus-within:bg-card focus-within:ring-2 focus-within:ring-ring/25"
             >
               <Textarea
                 :model-value="draft"
@@ -357,41 +517,62 @@ function toolLabel(name: string) {
                 :placeholder="t('shell.ai.input')"
                 maxlength="6000"
                 rows="2"
-                class="max-h-36 min-h-14 resize-none border-none bg-transparent shadow-none focus-visible:ring-0"
+                class="max-h-36 min-h-14 resize-none border-none bg-transparent px-1.5 py-1 shadow-none focus-visible:ring-0 disabled:bg-transparent dark:bg-transparent dark:disabled:bg-transparent"
                 @keydown="keydown"
               />
-              <div class="flex items-center justify-between gap-2">
+              <div class="mt-1 flex items-center justify-between gap-2">
                 <Select
                   :model-value="mode"
                   @update:model-value="mode = $event === 'read' ? 'read' : 'execute'"
                   :disabled="isBusy || !!pending"
-                  ><SelectTrigger class="h-10 border-0 shadow-none" :aria-label="t('shell.ai.mode')"
-                    ><SelectValue
-                  /></SelectTrigger>
-                  <SelectContent
-                    ><SelectItem class="min-h-11" value="read">{{ t('shell.ai.read') }}</SelectItem
-                    ><SelectItem class="min-h-11" value="execute">{{
-                      t('shell.ai.execute')
-                    }}</SelectItem></SelectContent
-                  ></Select
                 >
+                  <SelectTrigger
+                    class="h-10 rounded-lg border-0 bg-secondary/75 px-2.5 text-xs font-medium text-foreground shadow-none hover:bg-secondary md:h-8"
+                    :aria-label="t('shell.ai.mode')"
+                  >
+                    <Eye
+                      v-if="mode === 'read'"
+                      class="size-3.5 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <Zap v-else class="size-3.5 text-primary" aria-hidden="true" />
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent
+                    position="popper"
+                    side="top"
+                    :collision-padding="8"
+                    class="shell-theme shell-popover"
+                  >
+                    <SelectItem value="read">{{ t('shell.ai.read') }}</SelectItem>
+                    <SelectItem value="execute">{{ t('shell.ai.execute') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+
                 <Button
                   v-if="isBusy || pending"
+                  size="sm"
                   variant="secondary"
+                  class="h-9 rounded-lg px-3 md:h-8"
                   :disabled="['loading', 'writing', 'stopping'].includes(phase)"
                   @click="stop"
-                  ><Square />{{ t('shell.ai.stop') }}</Button
                 >
+                  <Square aria-hidden="true" />
+                  {{ t('shell.ai.stop') }}
+                </Button>
                 <Button
                   v-else
+                  size="sm"
                   :disabled="!draft.trim() || isSaving"
-                  class="rounded-lg"
+                  class="h-9 rounded-lg px-3 md:h-8"
                   @click="start()"
-                  ><SendHorizontal />{{ t('shell.ai.send') }}</Button
                 >
+                  <SendHorizontal aria-hidden="true" />
+                  {{ t('shell.ai.send') }}
+                </Button>
               </div>
             </div>
-            <p v-if="model !== 'mock'" class="mt-2 text-xs text-muted-foreground">
+            <p v-if="model !== 'mock'" class="mt-2 text-[11px] leading-4 text-muted-foreground/85">
               {{ t('shell.ai.privacy') }}
             </p>
           </div>

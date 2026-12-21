@@ -25,6 +25,7 @@ import { PanelLeftClose, PanelRightClose, Shrink } from '@lucide/vue';
 import { useEventListener, useMediaQuery } from '@vueuse/core';
 import { useSession } from '../auth/session';
 import { requestScreenLockKey, useShellNavigation } from './use-shell-navigation';
+import { useOverlayFocus } from './use-overlay-focus';
 import { useAppI18n } from '../locales';
 import WorkspaceStatus from './WorkspaceStatus.vue';
 import RouteProgressBar from './RouteProgressBar.vue';
@@ -47,6 +48,7 @@ const session = useSession();
 const AiAssistantSheet = defineAsyncComponent(() => import('@/features/ai/AiAssistantSheet.vue'));
 const loadTools = inject(loadAgentToolsKey, null);
 const isAiOpen = shallowRef(false);
+const restoreAiFocus = useOverlayFocus(isAiOpen, 'button[data-shell-trigger="ai"]');
 const isLoadingTools = shallowRef(false);
 const aiContext = computed(() =>
   !props.locked && session.can({ action: 'read', subject: 'Ai' })
@@ -80,6 +82,10 @@ async function openAi() {
   } finally {
     isLoadingTools.value = false;
   }
+}
+function closeAi() {
+  isAiOpen.value = false;
+  restoreAiFocus();
 }
 // AI modified: sidebar and command-palette badges share the bell's account-scoped count.
 const unread = useQuery({
@@ -373,7 +379,7 @@ useEventListener(document, 'keydown', (event) => {
       v-if="canUseAi && isAiOpen"
       :key="aiContext"
       :model="status.data.value?.model ?? ''"
-      @close="isAiOpen = false"
+      @close="closeAi"
     />
     <MenuSearch
       :group="searchGroup"
