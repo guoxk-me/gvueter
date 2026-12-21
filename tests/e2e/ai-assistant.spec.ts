@@ -19,7 +19,8 @@ test('checks both changes, resumes the pending batch and starts a fresh task fro
   await login(page);
   await button(page, 'AI 助手').click();
   await send(page, task);
-  await expect(page.getByText('确认以下变更')).toBeVisible();
+  await expect(page.getByText('确认以下变更')).toBeInViewport();
+  await expect(button(page, '确认执行')).toBeInViewport();
   await expect(page.getByText(/产品设计部 → 研发中心/)).toBeVisible();
   await expect(page.getByText(/收件人 1 人/)).toBeVisible();
   await page.reload();
@@ -34,7 +35,7 @@ test('checks both changes, resumes the pending batch and starts a fresh task fro
   await stepsToggle.click();
   await expect(stepsToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(dialog.getByText('查询组织架构')).toBeVisible();
-  await expect(dialog.getByText('调动成员')).toBeVisible();
+  await expect(dialog.getByText('调动成员', { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: '历史任务' }).click();
   await page.getByPlaceholder('搜索历史任务').fill('林微');
   await button(page, '筛选').click();
@@ -175,4 +176,57 @@ test('stops locally and reloads the pending task if cancellation loses its conne
   await expect(button(page, '确认执行')).toBeHidden();
   await button(page, '停止').click();
   await expect(page.getByText('已停止', { exact: true })).toBeVisible();
+});
+
+// AI modified: a partial answer must reach the screen before the completed transcript replaces it.
+test('streams a single reply and respects scrolling away from the latest text', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 640 });
+  await login(page);
+  await button(page, 'AI 助手').click();
+  const feed = page.getByRole('region', { name: '对话', exact: true });
+  const live = feed.locator('.ai-markdown[aria-busy="true"]');
+  const question = '研发中心现在有几个人？';
+  await send(page, question);
+  await expect(live).toContainText('研发中心');
+  await expect(live).not.toContainText('主要职责');
+  await expect(feed.getByRole('button', { name: '已完成 1/1 步' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(live.locator('strong')).toHaveText(/^\d+$/);
+  await expect(input(page)).toBeEnabled();
+  await expect(live).toHaveCount(0);
+  await expect(feed.locator('.ai-markdown')).toContainText('平台研发、架构与基础服务');
+
+  await send(page, question);
+  await expect(live).toContainText('研发中心');
+  await feed.evaluate((panel) => panel.scrollTo(0, 0));
+  const latest = button(page, '回到最新');
+  await expect(latest).toBeVisible();
+  await expect(input(page)).toBeEnabled();
+  expect(await feed.evaluate((panel) => panel.scrollTop)).toBe(0);
+  await expect(feed.locator('.ai-markdown')).toHaveCount(2);
+  await latest.click();
+  await expect(latest).toBeHidden();
+  await expect
+    .poll(() => feed.evaluate((panel) => panel.scrollHeight - panel.scrollTop - panel.clientHeight))
+    .toBeLessThan(2);
+});
+
+test('stopping mid-sentence prevents a late approval or a saved reply', async ({ page }) => {
+  await login(page);
+  await button(page, 'AI 助手').click();
+  await send(page, task);
+  const feed = page.getByRole('region', { name: '对话', exact: true });
+  await expect(feed.locator('.ai-markdown[aria-busy="true"]')).toContainText('请核对');
+  await button(page, '停止').click();
+  await expect(feed.getByText('已停止', { exact: true })).toBeVisible();
+  await expect(feed.locator('.ai-markdown')).toHaveCount(0);
+  await page.reload();
+  await button(page, 'AI 助手').click();
+  await expect(feed.getByText('已停止', { exact: true })).toBeVisible();
+  await expect(feed.locator('.ai-markdown')).toHaveCount(0);
+  await expect(button(page, '确认执行')).toBeHidden();
 });

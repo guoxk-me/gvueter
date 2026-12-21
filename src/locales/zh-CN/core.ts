@@ -34,6 +34,7 @@ export default {
       back: '返回',
       writing: '正在执行…',
       streaming: '正在思考…',
+      latest: '回到最新',
       loading: '正在加载…',
       tools: '正在调用工具…',
       stopping: '正在停止…',

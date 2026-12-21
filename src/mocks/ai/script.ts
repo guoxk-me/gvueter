@@ -76,6 +76,11 @@ export function demoTurn(run: AiRun, turn: Turn) {
           targetScope: 'users',
           targetIds: [member.id],
         });
+      if (calls.length === 2) {
+        text = english
+          ? 'Review the details below. Once you confirm, I’ll transfer the member and then send the notice.'
+          : '请核对下面的调动信息和通知内容。确认后，我会先调动成员，再发送通知。';
+      }
     } else text = english ? 'Confirmed steps completed.' : '已完成确认的操作。';
   } else if (/部门|研发|中心|engineering|人数/i.test(goal)) {
     if (!previous) call('gvueter_list_departments', {});
@@ -85,10 +90,24 @@ export function demoTurn(run: AiRun, turn: Turn) {
         | undefined;
       const rows = [...(tree ?? [])];
       for (const dept of rows) rows.push(...dept.children);
-      const count = rows.find((dept) => dept.id === target.id)?.userCount;
-      text = english
-        ? 'Engineering has ' + count + ' members.'
-        : target.name + '目前有 **' + count + '** 人。';
+      const department = rows.find((dept) => dept.id === target.id);
+      if (!department)
+        text = english ? 'No matching department is visible.' : '没有查到可见的匹配部门。';
+      else {
+        const { name, userCount, leaderName, description } = department;
+        text = english
+          ? (department.id === 'dept-eng' ? 'Engineering' : name) +
+            ' has **' +
+            userCount +
+            (userCount === 1 ? '** direct member.' : '** direct members.')
+          : name + '目前有 **' + userCount + '** 人。';
+        if (leaderName)
+          text += english
+            ? ' The team lead is ' + leaderName + '.'
+            : '部门负责人是' + leaderName + '。';
+        if (description)
+          text += '\n\n' + (english ? 'Team focus' : '主要职责') + ' · ' + description;
+      }
     }
   } else if (/打开|open /i.test(goal) && !previous)
     call('gvueter_navigate_to_page', { name: /用户|user/i.test(goal) ? 'users' : 'departments' });

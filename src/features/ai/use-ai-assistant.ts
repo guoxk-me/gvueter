@@ -33,7 +33,7 @@ export function useAiAssistant() {
   >('idle');
   const isBusy = computed(() => phase.value !== 'idle');
   const error = ref('');
-  const { answer, runAssistant, reset, stop: stopChat } = useAgentChat();
+  const { replies, runAssistant, reset, stop: stopChat } = useAgentChat();
   const proposals = shallowRef<Proposal[]>([]);
   const conversationPage = ref(1);
   const conversations = useQuery({
@@ -234,7 +234,7 @@ export function useAiAssistant() {
     mode,
     pending,
     lastRun,
-    answer,
+    replies,
     error,
     isBusy,
     proposals,

@@ -6,36 +6,93 @@ import { checkMockSession } from '../identity/settings';
 import { fail, nowIso } from '../identity/state';
 import { demoTurn } from './script';
 
-function stream(run: AiRun, turn: Turn, chat: ConversationDetail) {
+const encoder = new TextEncoder();
+function frame(event: string, payload: object) {
+  return encoder.encode('event: ' + event + '\ndata: ' + JSON.stringify(payload) + '\n\n');
+}
+
+// AI modified: stream the demo over the same SSE path as the real API. A cancelled reply must never enter history.
+function stream(run: AiRun, turn: Turn, request: Request) {
   const { calls, text } = demoTurn(run, turn);
-  run.steps.push(...calls);
-  run.tools = [...new Set(run.steps.map((step) => step.toolName))];
-  run.status = calls.length ? 'waiting' : 'completed';
-  chat.updatedAt = nowIso();
-  if (text) {
-    chat.messages.push({ role: 'assistant', content: text, runId: run.id });
-    run.summary = text;
-    run.tags = run.steps.some((step) => step.risk === 'write') ? ['部门调整'] : ['查询'];
-  }
-  const frame = (event: string, payload: object) =>
-    'event: ' + event + '\ndata: ' + JSON.stringify(payload) + '\n\n';
-  return new HttpResponse(
-    frame('run', { runId: run.id, status: 'running' }) +
-      calls
-        .map((step) =>
-          frame('tool-call', {
-            callId: step.callId,
-            name: step.toolName,
-            arguments: step.arguments,
-            // AI modified: use the same approval events in demo and real conversations.
-            approvalId: step.risk === 'write' ? createClientId() : undefined,
-          }),
+  const characters = Array.from(text);
+  const chunkSize = Math.max(turn.language === 'en-US' ? 3 : 1, Math.ceil(characters.length / 50));
+  let offset = 0;
+  let cancelled = false;
+  run.status = 'running';
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(frame('run', { runId: run.id, status: 'running' }));
+    },
+    async pull(controller) {
+      await new Promise((resolve) => setTimeout(resolve, offset ? 42 : 150));
+      if (cancelled) return;
+      if (request.signal.aborted) return controller.close();
+      if (offset < characters.length) {
+        const part = characters.slice(offset, offset + chunkSize).join('');
+        offset += chunkSize;
+        controller.enqueue(frame('text-delta', { text: part }));
+        if (offset < characters.length) return;
+      }
+
+      // Reopen the transaction only at the end so stop, reload and account changes can take effect.
+      const saved = await accessSessionServer((state) => {
+        const session = state.session;
+        if (
+          cancelled ||
+          request.signal.aborted ||
+          !session ||
+          session.authContext !== request.headers.get('X-Auth-Context')
         )
-        .join('') +
-      (text ? frame('text-delta', { text }) : '') +
-      frame('done', { finish: calls.length ? 'tool-calls' : 'stop' }),
-    { headers: { 'Content-Type': 'text/event-stream' } },
-  );
+          return false;
+        const chat = state.aiConversations?.[session.user.id]?.find(
+          (entry) => entry.id === run.conversationId,
+        );
+        const current = chat?.runs.find((entry) => entry.id === run.id);
+        if (
+          !chat ||
+          !current ||
+          current.status !== 'running' ||
+          current.steps.length !== run.steps.length
+        )
+          return false;
+        current.steps.push(...calls);
+        current.tools = [...new Set(current.steps.map((step) => step.toolName))];
+        current.status = calls.length ? 'waiting' : 'completed';
+        chat.updatedAt = nowIso();
+        if (text) {
+          chat.messages.push({ role: 'assistant', content: text, runId: current.id });
+          current.summary = text;
+          current.tags = current.steps.some((step) => step.risk === 'write')
+            ? ['部门调整']
+            : ['查询'];
+        }
+        return true;
+      });
+      if (cancelled) return;
+      if (!saved) {
+        controller.enqueue(frame('error', { code: 'AI_CONFLICT' }));
+      } else {
+        for (const step of calls) {
+          controller.enqueue(
+            frame('tool-call', {
+              callId: step.callId,
+              name: step.toolName,
+              arguments: step.arguments,
+              approvalId: step.risk === 'write' ? createClientId() : undefined,
+            }),
+          );
+        }
+        controller.enqueue(frame('done', { finish: calls.length ? 'tool-calls' : 'stop' }));
+      }
+      controller.close();
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  return new HttpResponse(body, {
+    headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
 }
 
 // AI modified: reuse the demo server's atomic per-account storage so tabs and reloads see each checkpoint.
@@ -138,7 +195,10 @@ export const aiHandlers = [
           });
         }
         const run = chat.runs.find((entry) => entry.id === turn.runId);
-        return run ? stream(run, turn, chat) : missing();
+        if (!run) return missing();
+        if (!['running', 'interrupted', 'waiting'].includes(run.status))
+          return fail(409, 'AI_CONFLICT', '任务状态已变化');
+        return stream(run, turn, request);
       }
       if (method === 'DELETE') {
         chats.splice(chats.indexOf(chat), 1);

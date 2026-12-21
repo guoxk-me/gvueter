@@ -34,6 +34,7 @@ export default {
       back: 'Back',
       writing: 'Applying…',
       streaming: 'Thinking…',
+      latest: 'Jump to latest',
       loading: 'Loading…',
       tools: 'Running tools…',
       stopping: 'Stopping…',

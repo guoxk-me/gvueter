@@ -3,16 +3,61 @@ import MarkdownIt from 'markdown-it';
 import { computed } from 'vue';
 import { isSafeInternalPath } from '@/utils';
 
-const props = defineProps<{ text: string }>();
+const props = defineProps<{ text: string; streaming?: boolean }>();
 // AI modified: disable remote media and raw model HTML; allow only explicit web and app paths.
 const markdown = new MarkdownIt({ html: false, breaks: true }).disable('image');
 markdown.validateLink = (href) => /^https?:\/\//i.test(href) || isSafeInternalPath(href);
-const content = computed(() => markdown.render(props.text));
+const content = computed(() => {
+  let text = props.text;
+  // AI modified: hide an incomplete emphasis marker while its closing delimiter is still in flight.
+  if (props.streaming && !text.includes('```')) {
+    const line = text.slice(text.lastIndexOf('\n') + 1);
+    if (!line.includes('`') && !line.includes('\\')) {
+      if (line.endsWith('*') && !line.endsWith('**')) text = text.slice(0, -1);
+      if ((line.match(/\*\*/g)?.length ?? 0) % 2 === 1)
+        text = text.endsWith('**') ? text.slice(0, -2) : text + '**';
+    }
+  }
+  return markdown.render(text);
+});
 </script>
 
-<template><div class="ai-markdown text-sm leading-6 break-words" v-html="content" /></template>
+<template>
+  <div
+    class="ai-markdown text-sm leading-6 break-words"
+    :aria-busy="streaming || undefined"
+    v-html="content"
+  />
+</template>
 
 <style scoped>
+/* Keep the cursor beside the last line without adding characters to copied text. */
+.ai-markdown[aria-busy='true'] :deep(> :is(p, h1, h2, h3, h4):last-child)::after,
+.ai-markdown[aria-busy='true'] :deep(> :is(ul, ol):last-child > li:last-child)::after,
+.ai-markdown[aria-busy='true'] :deep(> blockquote:last-child > p:last-child)::after {
+  content: '';
+  display: inline-block;
+  width: 0.18rem;
+  height: 1em;
+  margin-inline: 0.18rem -0.36rem;
+  border-radius: 2px;
+  vertical-align: -0.13em;
+  background: var(--primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-markdown[aria-busy='true'] :deep(> :last-child)::after {
+    animation: ai-caret 1.1s ease-in-out infinite;
+  }
+}
+@keyframes ai-caret {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.32;
+  }
+}
 .ai-markdown :deep(> :first-child) {
   margin-top: 0;
 }

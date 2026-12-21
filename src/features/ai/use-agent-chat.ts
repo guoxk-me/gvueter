@@ -15,6 +15,52 @@ interface ActiveTask {
   finish?: 'stop' | 'limit';
 }
 
+// AI modified: send the first text immediately, then pace network bursts without accumulating a long playback delay.
+function textStream(signal: AbortSignal, emit: (text: string) => void) {
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const pending: string[] = [];
+  let timer: number | undefined;
+  let onDrained: (() => void) | undefined;
+  let remainingFrames = 8;
+
+  function reveal() {
+    timer = undefined;
+    if (!pending.length || signal.aborted) return;
+    const count =
+      motion.matches || document.hidden
+        ? pending.length
+        : Math.ceil(pending.length / remainingFrames);
+    emit(pending.splice(0, count).join(''));
+    // Catch up within eight ticks after the final event, even for a single buffered response.
+    if (onDrained) {
+      remainingFrames = Math.max(1, remainingFrames - 1);
+      if (!pending.length) return onDrained();
+    }
+    timer = window.setTimeout(reveal, 28);
+  }
+  function dispose() {
+    window.clearTimeout(timer);
+    pending.length = 0;
+    onDrained?.();
+    signal.removeEventListener('abort', dispose);
+  }
+  signal.addEventListener('abort', dispose, { once: true });
+  return {
+    append(text: string) {
+      if (!pending.length && (motion.matches || document.hidden)) return emit(text);
+      for (const character of text) pending.push(character);
+      if (timer === undefined) reveal();
+    },
+    finish() {
+      if (!pending.length || signal.aborted) return;
+      return new Promise<void>((resolve) => {
+        onDrained = resolve;
+      });
+    },
+    dispose,
+  };
+}
+
 // AI modified: adapt the authenticated gateway stream to SDK messages. No client transcript is trusted by the server.
 async function streamStep(
   task: ActiveTask,
@@ -37,48 +83,54 @@ async function streamStep(
   let finish = '';
   let hasText = false;
   send({ type: 'start-step' });
-  await completeTurn(
-    run.conversationId,
-    {
-      input,
-      mode: run.mode,
-      runId: run.id,
-      language: getCurrentLocale(),
-      tools,
-      page: session.page(),
-    },
-    signal,
-    ({ event, payload }) => {
-      if (finish || (event === 'run' && payload.runId !== run.id))
-        throw new Error('INVALID_STREAM');
-      if (event === 'error') throw new Error(payload.code);
-      if (event === 'text-delta') {
-        if (!hasText) send({ type: 'text-start', id: textId });
-        hasText = true;
-        send({ type: 'text-delta', id: textId, delta: payload.text });
-      }
-      if (event === 'tool-call') {
-        const tool = tools.find((candidate) => candidate.name === payload.name);
-        if (!tool || (tool.risk === 'write') !== Boolean(payload.approvalId))
-          throw new Error('TOOL_UNAVAILABLE');
-        if (steps.length >= 32 || callIds.has(payload.callId)) throw new Error('INVALID_STREAM');
-        callIds.add(payload.callId);
-        if (payload.approvalId) {
-          if ([...approvals.values()].includes(payload.approvalId))
-            throw new Error('INVALID_STREAM');
-          approvals.set(payload.callId, payload.approvalId);
+  const output = textStream(signal, (delta) => send({ type: 'text-delta', id: textId, delta }));
+  try {
+    await completeTurn(
+      run.conversationId,
+      {
+        input,
+        mode: run.mode,
+        runId: run.id,
+        language: getCurrentLocale(),
+        tools,
+        page: session.page(),
+      },
+      signal,
+      ({ event, payload }) => {
+        if (finish || (event === 'run' && payload.runId !== run.id))
+          throw new Error('INVALID_STREAM');
+        if (event === 'error') throw new Error(payload.code);
+        if (event === 'text-delta' && payload.text) {
+          if (!hasText) send({ type: 'text-start', id: textId });
+          hasText = true;
+          output.append(payload.text);
         }
-        steps.push({
-          callId: payload.callId,
-          toolName: tool.name,
-          risk: tool.risk,
-          arguments: payload.arguments,
-          status: 'pending',
-        });
-      }
-      if (event === 'done') finish = payload.finish;
-    },
-  );
+        if (event === 'tool-call') {
+          const tool = tools.find((candidate) => candidate.name === payload.name);
+          if (!tool || (tool.risk === 'write') !== Boolean(payload.approvalId))
+            throw new Error('TOOL_UNAVAILABLE');
+          if (steps.length >= 32 || callIds.has(payload.callId)) throw new Error('INVALID_STREAM');
+          callIds.add(payload.callId);
+          if (payload.approvalId) {
+            if ([...approvals.values()].includes(payload.approvalId))
+              throw new Error('INVALID_STREAM');
+            approvals.set(payload.callId, payload.approvalId);
+          }
+          steps.push({
+            callId: payload.callId,
+            toolName: tool.name,
+            risk: tool.risk,
+            arguments: payload.arguments,
+            status: 'pending',
+          });
+        }
+        if (event === 'done') finish = payload.finish;
+      },
+    );
+    await output.finish();
+  } finally {
+    output.dispose();
+  }
   signal.throwIfAborted();
   if (hasText) send({ type: 'text-end', id: textId });
   if (finish === 'tool-calls' && steps.length) {
@@ -107,7 +159,8 @@ async function streamStep(
           return decision;
         },
       },
-      steps,
+      // Update through Vue's run so step progress is visible before the transcript refresh.
+      run.steps.slice(-steps.length),
     );
     for (const step of steps) {
       send({
@@ -152,11 +205,17 @@ export function useAgentChat() {
       },
     },
   });
-  const answer = computed(() =>
+  // Keep each tool turn in its own bubble when the saved transcript replaces the live stream.
+  const replies = computed(() =>
     chat.messages.value
       .filter((message) => message.role === 'assistant')
-      .flatMap((message) => message.parts.map((part) => (part.type === 'text' ? part.text : '')))
-      .join(''),
+      .flatMap((message) =>
+        message.parts.flatMap((part) =>
+          part.type === 'text' && part.text
+            ? [{ text: part.text, streaming: part.state === 'streaming' }]
+            : [],
+        ),
+      ),
   );
   function reset() {
     chat.messages.value = [];
@@ -183,5 +242,5 @@ export function useAgentChat() {
       active = undefined;
     }
   }
-  return { answer, runAssistant, reset, stop: chat.stop };
+  return { replies, runAssistant, reset, stop: chat.stop };
 }

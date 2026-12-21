@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowRight,
   ArrowRightLeft,
   Eye,
@@ -53,7 +54,7 @@ const {
   mode,
   pending,
   lastRun,
-  answer,
+  replies,
   error,
   isBusy,
   proposals,
@@ -124,11 +125,51 @@ function keydown(event: KeyboardEvent) {
     void start();
   }
 }
+const isFollowing = ref(true);
+const isTyping = computed(() => replies.value.at(-1)?.streaming === true);
+const isThinking = computed(() => phase.value === 'streaming' && !isTyping.value);
+// Keep the previous conversation indexed while the current response grows.
+const savedReplies = computed(() => {
+  const byRun = new Map<string, { text: string; streaming: boolean }[]>();
+  for (const message of conversation.value?.messages ?? []) {
+    if (message.role !== 'assistant' || !message.content) continue;
+    const group = byRun.get(message.runId) ?? [];
+    group.push({ text: message.content, streaming: false });
+    byRun.set(message.runId, group);
+  }
+  return byRun;
+});
+function repliesFor(runId: string) {
+  const saved = savedReplies.value.get(runId) ?? [];
+  return runId === lastRun.value?.id && replies.value.length ? [...saved, ...replies.value] : saved;
+}
+
+// AI modified: follow growing replies only while the reader stays near the bottom.
+let lastScrollTop = 0;
+function trackScroll() {
+  const panel = feed.value;
+  if (!panel) return;
+  const distance = panel.scrollHeight - panel.scrollTop - panel.clientHeight;
+  if (distance < 32) isFollowing.value = true;
+  else if (panel.scrollTop < lastScrollTop) isFollowing.value = false;
+  lastScrollTop = panel.scrollTop;
+}
+function followLatest() {
+  isFollowing.value = true;
+  const panel = feed.value;
+  if (!panel) return;
+  panel.scrollTop = panel.scrollHeight;
+  lastScrollTop = panel.scrollTop;
+}
 watch(
-  [phase, answer, () => lastRun.value?.steps.length, () => conversation.value?.id],
-  async () => {
-    await nextTick();
-    if (feed.value) feed.value.scrollTop = feed.value.scrollHeight;
+  [() => lastRun.value?.id, tab, phase, replies, () => lastRun.value?.steps.length],
+  ([id, section], [previousId, previousSection]) => {
+    // A token can arrive after an upward gesture but before the browser dispatches scroll.
+    if (id === previousId && section === previousSection) {
+      trackScroll();
+      if (!isFollowing.value) return;
+    }
+    void nextTick(followLatest);
   },
 );
 function close(next: boolean) {
@@ -208,7 +249,7 @@ function close(next: boolean) {
           <AiRunHistory @open="selectConversation" @repeat="repeat" />
         </TabsContent>
 
-        <TabsContent value="chat" class="flex min-h-0 flex-1 flex-col">
+        <TabsContent value="chat" class="relative flex min-h-0 flex-1 flex-col">
           <div v-if="hasListError" class="shrink-0 border-b border-border/60 px-5 py-2.5">
             <Alert variant="destructive" class="items-center">
               <AlertCircle aria-hidden="true" />
@@ -352,6 +393,9 @@ function close(next: boolean) {
 
           <div
             ref="feed"
+            role="region"
+            :aria-label="t('shell.ai.chat')"
+            @scroll.passive="trackScroll"
             class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-background/40 px-4 py-4 [overflow-wrap:anywhere] [scrollbar-width:thin] sm:px-5"
           >
             <div
@@ -408,11 +452,8 @@ function close(next: boolean) {
                 :waiting-approval="phase === 'approval' && run.id === lastRun?.id"
               />
 
-              <template v-for="(message, index) in conversation?.messages" :key="index">
-                <div
-                  v-if="message.runId === run.id && message.role === 'assistant' && message.content"
-                  class="flex items-start gap-2.5"
-                >
+              <template v-for="(message, index) in repliesFor(run.id)" :key="index">
+                <div class="flex items-start gap-2.5">
                   <div
                     class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
                     aria-hidden="true"
@@ -422,7 +463,10 @@ function close(next: boolean) {
                   <div
                     class="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-border/65 bg-card px-3.5 py-2.5 shadow-2xs"
                   >
-                    <AiMarkdown :text="message.content" />
+                    <AiMarkdown
+                      :text="message.text"
+                      :streaming="phase === 'streaming' && message.streaming"
+                    />
                   </div>
                 </div>
               </template>
@@ -437,20 +481,18 @@ function close(next: boolean) {
               </div>
             </template>
 
-            <div v-if="answer" class="flex items-start gap-2.5">
+            <div
+              v-if="isThinking"
+              role="status"
+              class="ai-thinking flex items-center gap-2.5 text-sm"
+            >
               <div
-                class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
-                aria-hidden="true"
+                class="grid size-6 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
               >
-                <Sparkles class="size-3.5" />
+                <Sparkles class="size-3.5" aria-hidden="true" />
               </div>
-              <div
-                class="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-border/65 bg-card px-3.5 py-2.5 shadow-2xs"
-              >
-                <AiMarkdown :text="answer" />
-              </div>
+              <span>{{ t('shell.ai.streaming') }}</span>
             </div>
-
             <AiApprovalCard
               v-if="proposals.length"
               :changes="proposals"
@@ -459,7 +501,9 @@ function close(next: boolean) {
             />
 
             <p
-              v-else-if="isBusy"
+              v-else-if="
+                isBusy && phase !== 'streaming' && !(phase === 'loading' && replies.length)
+              "
               role="status"
               class="flex items-center gap-2 pl-8 text-xs text-muted-foreground"
             >
@@ -505,8 +549,19 @@ function close(next: boolean) {
           </div>
 
           <div
-            class="shrink-0 border-t border-border/70 bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5"
+            class="relative shrink-0 border-t border-border/70 bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5"
           >
+            <Button
+              v-if="!isFollowing"
+              type="button"
+              size="sm"
+              variant="outline"
+              class="absolute bottom-[calc(100%+0.75rem)] left-1/2 z-10 h-9 -translate-x-1/2 rounded-full border-border/80 bg-card px-3.5 text-xs shadow-md"
+              @click="followLatest"
+            >
+              <ArrowDown class="size-3.5 text-primary" aria-hidden="true" />
+              {{ t('shell.ai.latest') }}
+            </Button>
             <div
               class="rounded-xl border border-border bg-background/70 p-2 transition-colors focus-within:border-ring focus-within:bg-card focus-within:ring-2 focus-within:ring-ring/25"
             >
@@ -581,3 +636,28 @@ function close(next: boolean) {
     </SheetContent>
   </Sheet>
 </template>
+
+<style scoped>
+.ai-thinking span {
+  color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .ai-thinking span {
+    background: linear-gradient(
+        100deg,
+        var(--muted-foreground) 35%,
+        var(--primary) 50%,
+        var(--muted-foreground) 65%
+      )
+      100% center / 280% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: ai-thinking 1.8s ease-in-out infinite;
+  }
+}
+@keyframes ai-thinking {
+  to {
+    background-position: 0% center;
+  }
+}
+</style>

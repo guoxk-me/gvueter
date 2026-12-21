@@ -25,10 +25,6 @@ const props = defineProps<{
 
 const { t } = useAppI18n();
 
-const isRunning = computed(
-  () => Boolean(props.active) || props.runStatus === 'running' || props.runStatus === 'waiting',
-);
-const isActivelySpinning = computed(() => isRunning.value && !props.waitingApproval);
 const hasIssue = computed(() =>
   props.steps.some((step) => step.status === 'failed' || step.status === 'rejected'),
 );
@@ -40,6 +36,13 @@ const doneCount = computed(
     ).length,
 );
 
+// AI modified: a finished lookup should settle before the answer starts streaming.
+const isRunning = computed(
+  () =>
+    doneCount.value < props.steps.length &&
+    (Boolean(props.active) || props.runStatus === 'running' || props.runStatus === 'waiting'),
+);
+const isActivelySpinning = computed(() => isRunning.value && !props.waitingApproval);
 const isOpen = ref(isRunning.value || hasIssue.value || props.runStatus === 'interrupted');
 
 watch(
@@ -47,7 +50,7 @@ watch(
   ([running, status, issue]) => {
     if (running || issue || status === 'interrupted') {
       isOpen.value = true;
-    } else if (status === 'completed') {
+    } else if (status === 'completed' || doneCount.value === props.steps.length) {
       isOpen.value = false;
     }
   },
