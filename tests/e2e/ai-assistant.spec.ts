@@ -32,14 +32,20 @@ test('checks both changes, resumes the pending batch and starts a fresh task fro
   await button(page, '继续').click();
   await button(page, '确认执行').click();
   await expect(page.getByText('已完成确认的操作。')).toBeVisible();
-  const dialog = page.getByRole('dialog', { name: 'AI 助手' });
-  await expect(dialog).toHaveClass(/shell-theme/);
+  const dialog = page.getByRole('complementary', { name: 'AI 助手' });
+  await expect(dialog).toBeVisible();
   const stepsToggle = page.getByRole('button', { name: /已完成 .* 步/ });
-  await expect(stepsToggle).toHaveAttribute('aria-expanded', 'false');
-  await stepsToggle.click();
-  await expect(stepsToggle).toHaveAttribute('aria-expanded', 'true');
+  // AI modified: the answer separates the lookup from the approved batch, including after reload.
+  await expect(stepsToggle).toHaveCount(2);
+  for (const batch of await stepsToggle.all()) {
+    await expect(batch).toHaveAttribute('aria-expanded', 'false');
+    await batch.click();
+    await expect(batch).toHaveAttribute('aria-expanded', 'true');
+  }
+  await expect(button(page, '重新生成')).toHaveCount(0);
   await expect(dialog.getByText('查询组织架构')).toBeVisible();
   await expect(dialog.getByText('调动成员', { exact: true })).toBeVisible();
+  await button(page, '会话与任务记录').click();
   await page.getByRole('tab', { name: '历史任务' }).click();
   await page.getByPlaceholder('搜索历史任务').fill('林微');
   await button(page, '筛选').click();
@@ -50,7 +56,7 @@ test('checks both changes, resumes the pending batch and starts a fresh task fro
   await button(page, '拒绝').click();
   await expect(page.getByText('已拒绝，未执行变更。')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'AI 助手' })).toBeHidden();
+  await expect(page.getByRole('complementary', { name: 'AI 助手' })).toBeHidden();
   await expect(toolbar(page)).toBeFocused();
   await page.keyboard.press('Control+j');
   await expect(input(page)).toBeVisible();
@@ -202,7 +208,7 @@ test('stops locally and reloads the pending task if cancellation loses its conne
 test('streams a single reply and respects scrolling away from the latest text', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 375, height: 640 });
+  await page.setViewportSize({ width: 375, height: 480 });
   await login(page);
   await toolbar(page).click();
   const feed = page.getByRole('region', { name: '对话', exact: true });
@@ -222,6 +228,7 @@ test('streams a single reply and respects scrolling away from the latest text', 
 
   await send(page, question);
   await expect(live).toContainText('研发中心');
+  await expect.poll(() => feed.evaluate((panel) => panel.scrollTop)).toBeGreaterThan(24);
   await feed.evaluate((panel) => panel.scrollTo(0, 0));
   const latest = button(page, '回到最新');
   await expect(latest).toBeVisible();
@@ -235,7 +242,9 @@ test('streams a single reply and respects scrolling away from the latest text', 
     .toBeLessThan(2);
 });
 
-test('stopping mid-sentence prevents a late approval or a saved reply', async ({ page }) => {
+test('stopping mid-sentence preserves visible text but prevents a late approval', async ({
+  page,
+}) => {
   await login(page);
   await toolbar(page).click();
   await send(page, task);
@@ -243,11 +252,11 @@ test('stopping mid-sentence prevents a late approval or a saved reply', async ({
   await expect(feed.locator('.ai-markdown[aria-busy="true"]')).toContainText('请核对');
   await button(page, '停止').click();
   await expect(feed.getByText('已停止', { exact: true })).toBeVisible();
-  await expect(feed.locator('.ai-markdown')).toHaveCount(0);
+  await expect(feed.locator('.ai-markdown')).toContainText('请核对');
   await page.reload();
   await toolbar(page).click();
   await expect(feed.getByText('已停止', { exact: true })).toBeVisible();
-  await expect(feed.locator('.ai-markdown')).toHaveCount(0);
+  await expect(feed.locator('.ai-markdown')).toContainText('请核对');
   await expect(button(page, '确认执行')).toBeHidden();
 });
 
@@ -278,7 +287,7 @@ test('shares the assistant across sidebar, search, toolbar and shortcut without 
   await expect(page.getByRole('option', { selected: true })).toHaveText('AI 助手');
   await query.press('Enter');
   await expect(input(page)).toHaveValue('保留未发出的任务');
-  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.getByRole('complementary', { name: 'AI 助手' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(search).toBeFocused();
 
@@ -316,4 +325,107 @@ test('keeps streaming while dismissed and waits for an explicit decision', async
   await page.keyboard.press('Escape');
   await expect(sidebar(page)).toHaveAttribute('data-ai-activity', 'idle');
   await expect(toolbar(page)).not.toHaveAttribute('aria-description');
+});
+
+// AI modified: exercise the panel beside a real table, including translations and compact layouts.
+test('resizes the dock, remembers the width and keeps row actions on one line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await login(page);
+  await page.goto('/system/files');
+  const groups = page.locator('td [data-slot="table-row-actions"]');
+  await expect(groups.first()).toBeVisible();
+  const checkActions = async () => {
+    await expect
+      .poll(() =>
+        groups.evaluateAll(
+          (nodes) =>
+            nodes.length > 0 &&
+            nodes.every((group) => {
+              const cell = group.closest('td')!.getBoundingClientRect();
+              const buttons = [...group.querySelectorAll('button')].map((button) =>
+                button.getBoundingClientRect(),
+              );
+              return buttons.every(
+                (button) =>
+                  Math.abs(button.top - buttons[0]!.top) < 1 &&
+                  button.left >= cell.left - 1 &&
+                  button.right <= cell.right + 1,
+              );
+            }),
+        ),
+      )
+      .toBe(true);
+  };
+  await checkActions();
+  await toolbar(page).click();
+  const dock = page.getByRole('complementary', { name: 'AI 助手' });
+  const separator = page.getByRole('separator', { name: '调整 AI 助手宽度' });
+  await expect(separator).toHaveAttribute('aria-valuenow', '420');
+  await separator.press('ArrowLeft');
+  await expect(separator).toHaveAttribute('aria-valuenow', '444');
+  await separator.hover();
+  const bar = (await separator.boundingBox())!;
+  await page.mouse.move(bar.x + 3, bar.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(bar.x - 33, bar.y + 60);
+  await page.mouse.up();
+  await expect(separator).toHaveAttribute('aria-valuenow', '480');
+  await button(page, '宽屏展开').click();
+  await expect(separator).toHaveAttribute('aria-valuenow', '680');
+  await separator.hover();
+  await expect
+    .poll(async () =>
+      page.locator('#main-content').evaluate((element) => element.getBoundingClientRect().right),
+    )
+    .toBeLessThanOrEqual((await dock.boundingBox())!.x + 1);
+  await checkActions();
+  await button(page, '还原宽度').click();
+  await page.reload();
+  await toolbar(page).click();
+  await expect(separator).toHaveAttribute('aria-valuenow', '480');
+  await input(page).fill('跨屏幕保留草稿');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.getByRole('dialog', { name: 'AI 助手' })).toBeVisible();
+  await expect(input(page)).toHaveValue('跨屏幕保留草稿');
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await expect(dock).toBeVisible();
+  await expect(input(page)).toHaveValue('跨屏幕保留草稿');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await button(page, '切换为 English').click();
+  await expect(page.getByRole('complementary', { name: 'AI assistant' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Mode', exact: true })).toHaveText('Execute');
+  await expect
+    .poll(() => page.locator('[data-ai-panel] textarea').evaluate((field) => field.clientHeight))
+    .toBeLessThan(60);
+  await checkActions();
+});
+
+test('copies, regenerates in read mode and edits without sending on IME Enter', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await login(page);
+  await toolbar(page).click();
+  const question = '研发中心现在有几个人？';
+  await send(page, question);
+  await expect(button(page, '重新生成')).toBeVisible();
+  await button(page, '复制提问').click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(question);
+  await button(page, '复制回复').last().click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain('研发中心');
+  await button(page, '重新生成').click();
+  await expect(button(page, '复制提问')).toHaveCount(2);
+  await expect(page.getByRole('combobox', { name: '操作模式' })).toContainText('只读');
+  await button(page, '编辑重发').first().click();
+  await expect(input(page)).toHaveValue(question);
+  await input(page).dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await expect(input(page)).toHaveValue(question);
+  await input(page).press('Shift+Enter');
+  await expect(input(page)).toHaveValue(question + '\n');
 });

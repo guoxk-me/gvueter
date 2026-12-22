@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, shallowRef, watch } from 'vue';
+import { observeRowActions } from './use-fixed-columns';
+import {
+  computed,
+  inject,
+  onMounted,
+  useTemplateRef,
+  onScopeDispose,
+  shallowRef,
+  watch,
+} from 'vue';
 import { LoaderCircle } from '@lucide/vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
@@ -15,6 +24,11 @@ import { useAppI18n } from '@/locales';
 import type { TableRowAction } from './types';
 
 const { t } = useAppI18n();
+const group = useTemplateRef<HTMLElement>('group');
+const observe = inject(observeRowActions, null);
+onMounted(() => {
+  if (group.value && observe) onScopeDispose(observe(group.value));
+});
 
 const props = defineProps<{
   actions: readonly TableRowAction[];
@@ -118,15 +132,19 @@ async function confirmAction() {
 </script>
 
 <template>
-  <!-- AI modified: wrap actions within their column so buttons cannot extend the table scroll range. -->
-  <div data-slot="table-row-actions" class="inline-flex max-w-full flex-wrap items-center gap-0.5">
+  <!-- AI modified: reserve one unbroken row for all actions and let the table scroll on narrow screens. -->
+  <div
+    ref="group"
+    data-slot="table-row-actions"
+    class="inline-flex w-max flex-nowrap items-center gap-0.5"
+  >
     <Button
       v-for="action in visibleActions"
       :key="action.id"
       type="button"
       variant="ghost"
       size="sm"
-      class="relative h-auto min-h-8 max-w-full px-2 text-xs whitespace-normal wrap-anywhere"
+      class="relative h-auto min-h-8 shrink-0 px-2 text-xs whitespace-nowrap"
       :class="
         action.variant === 'destructive' &&
         'text-destructive hover:bg-destructive/10 hover:text-destructive'

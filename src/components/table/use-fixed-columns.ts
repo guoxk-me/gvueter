@@ -1,5 +1,16 @@
-import { computed, type CSSProperties, type Ref } from 'vue';
+import {
+  computed,
+  onScopeDispose,
+  provide,
+  shallowRef,
+  type InjectionKey,
+  type CSSProperties,
+  type Ref,
+} from 'vue';
 import type { DataTableColumn } from './types';
+
+export const observeRowActions: InjectionKey<(group: HTMLElement) => () => void> =
+  Symbol('rowActions');
 
 const SYSTEM_COLUMN_WIDTHS = { select: 48, detail: 68, index: 52 } as const;
 const DEFAULT_COLUMN_WIDTH = 160;
@@ -23,9 +34,73 @@ export function useFixedColumns<T>(
   source: FixedColumnSource<T>,
   viewportWidth: Readonly<Ref<number>>,
 ) {
-  const hasLeftFixed = computed(() => source.leaves.some((column) => column.fixed === 'left'));
+  // AI modified: measure the unwrapped buttons, never the cell that their width influences.
+  const measurements = new Map<Element, { columnId: string; width: number }>();
+  const actionMinimums = shallowRef(new Map<string, number>());
+  let frame = 0;
+  // AI modified: apply one measurement batch outside observer delivery to avoid a resize loop.
+  function scheduleWidths() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const widths = new Map<string, number>();
+      for (const { columnId, width } of measurements.values())
+        widths.set(columnId, Math.max(widths.get(columnId) ?? 0, width));
+      const previous = actionMinimums.value;
+      if (
+        previous.size !== widths.size ||
+        [...widths].some(([id, width]) => previous.get(id) !== width)
+      )
+        actionMinimums.value = widths;
+    });
+  }
+  const observer =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver((entries) => {
+          for (const { target, contentRect } of entries) {
+            const cell = target.closest<HTMLElement>('td[data-column]');
+            const columnId = cell?.dataset.column;
+            if (!cell || !columnId || !contentRect.width) {
+              measurements.delete(target);
+              continue;
+            }
+            const style = getComputedStyle(cell);
+            const width = Math.ceil(
+              contentRect.width +
+                Number.parseFloat(style.paddingLeft) +
+                Number.parseFloat(style.paddingRight) +
+                Number.parseFloat(style.borderLeftWidth) +
+                Number.parseFloat(style.borderRightWidth),
+            );
+            measurements.set(target, { columnId, width });
+          }
+          scheduleWidths();
+        });
+  provide(observeRowActions, (group) => {
+    observer?.observe(group);
+    return () => {
+      observer?.unobserve(group);
+      if (measurements.delete(group)) scheduleWidths();
+    };
+  });
+  onScopeDispose(() => {
+    observer?.disconnect();
+    cancelAnimationFrame(frame);
+    measurements.clear();
+  });
+  // Apply the same minimum to colgroup, both sticky offsets and the scrollable width.
+  const layoutColumns = computed(() =>
+    source.leaves.map((column) => {
+      const minimum = actionMinimums.value.get(column.id);
+      return minimum && minimum > (column.width ?? 0) ? { ...column, width: minimum } : column;
+    }),
+  );
+  const hasLeftFixed = computed(() =>
+    layoutColumns.value.some((column) => column.fixed === 'left'),
+  );
   const hasMobileLeftFixed = computed(() =>
-    source.leaves.some((column) => column.fixed === 'left' && column.fixedOnMobile),
+    layoutColumns.value.some((column) => column.fixed === 'left' && column.fixedOnMobile),
   );
   const leadingWidths = computed(() => {
     const select = source.selectable ? SYSTEM_COLUMN_WIDTHS.select : 0;
@@ -55,7 +130,7 @@ export function useFixedColumns<T>(
       mobileLeft: mobileLeadingWidth.value,
       right: 0,
     };
-    for (const column of source.leaves) {
+    for (const column of layoutColumns.value) {
       if (column.fixed === 'left') {
         widths.left += column.width ?? 0;
         if (column.fixedOnMobile) widths.mobileLeft += column.width ?? 0;
@@ -66,8 +141,8 @@ export function useFixedColumns<T>(
   const rawTableWidth = computed(() =>
     source.hasCustomWidths ||
     source.hasPinnedColumns ||
-    source.leaves.every((column) => column.width)
-      ? source.leaves.reduce(
+    layoutColumns.value.every((column) => column.width)
+      ? layoutColumns.value.reduce(
           (sum, column) => sum + (column.width ?? DEFAULT_COLUMN_WIDTH),
           leadingWidths.value.total,
         )
@@ -77,7 +152,7 @@ export function useFixedColumns<T>(
   const effectiveColumnWidths = computed(() => {
     const map = new Map<string, number>();
     if (rawTableWidth.value === undefined) return map;
-    const unpinned = source.leaves.filter((column) => !column.fixed);
+    const unpinned = layoutColumns.value.filter((column) => !column.fixed);
     const surplus =
       !source.hasCustomWidths && unpinned.length > 0 && viewportWidth.value > rawTableWidth.value
         ? viewportWidth.value - rawTableWidth.value
@@ -85,7 +160,7 @@ export function useFixedColumns<T>(
     const share = surplus > 0 ? Math.floor(surplus / unpinned.length) : 0;
     const remainder = surplus > 0 ? surplus - share * unpinned.length : 0;
     const lastUnpinnedId = unpinned.at(-1)?.id;
-    for (const column of source.leaves) {
+    for (const column of layoutColumns.value) {
       const base = column.width ?? DEFAULT_COLUMN_WIDTH;
       const extra = !column.fixed ? share + (column.id === lastUnpinnedId ? remainder : 0) : 0;
       map.set(column.id, base + extra);
@@ -95,12 +170,12 @@ export function useFixedColumns<T>(
   const tableWidth = computed(() => {
     if (rawTableWidth.value === undefined) return undefined;
     let total = leadingWidths.value.total;
-    for (const column of source.leaves)
+    for (const column of layoutColumns.value)
       total += effectiveColumnWidths.value.get(column.id) ?? column.width ?? DEFAULT_COLUMN_WIDTH;
     return total;
   });
   const placements = computed(() => {
-    const leaves = source.leaves;
+    const leaves = layoutColumns.value;
     const rightOffsets = new Map<string, number>();
     let right = 0;
     for (let index = leaves.length - 1; index >= 0; index--) {
@@ -148,6 +223,7 @@ export function useFixedColumns<T>(
     return effectiveColumnWidths.value.get(column.id) ?? column.width ?? DEFAULT_COLUMN_WIDTH;
   }
   return {
+    actionMinimums,
     hasLeftFixed,
     hasMobileLeftFixed,
     leadingWidths,

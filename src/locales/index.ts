@@ -50,7 +50,8 @@ export async function setAppLocale(locale: AppLocale) {
   if (!installedLocales.has(locale)) {
     const messages =
       locale === 'zh-CN' ? (await import('./zh-CN.ts')).zhCN : (await import('./en-US.ts')).enUS;
-    i18n.global.setLocaleMessage(locale, messages);
+    // AI modified: preserve messages already installed by the optional assistant on locale changes.
+    i18n.global.mergeLocaleMessage(locale, messages);
     installedLocales.add(locale);
   }
   // AI modified: a slower download must never overwrite a newer language choice.

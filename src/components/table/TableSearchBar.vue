@@ -203,10 +203,10 @@ const { t } = useAppI18n();
 .table-search-actions > :deep(button) {
   flex: 1;
 }
-/* AI modified: leave space for translated hints while keeping the label visible on phones. */
+/* AI modified: reserve enough room for the full audit search hint at 320px. */
 @container (max-width: 340px) {
   .table-search :deep([data-slot='field']:has([data-slot='field-input-wrap'])) {
-    padding-inline: 8px 2px;
+    padding-inline: 4px 2px;
     gap: 4px;
   }
   .table-search

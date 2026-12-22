@@ -1,8 +1,13 @@
 import { createI18n } from 'vue-i18n';
 import { test, expect, vi } from 'vite-plus/test';
 
-import { zhCN } from './zh-CN';
-import { enUS } from './en-US';
+import { zhCN as zhShell } from './zh-CN';
+import { enUS as enShell } from './en-US';
+import zhPanel from './zh-CN/ai';
+import enPanel from './en-US/ai';
+
+const zhCN = { ...zhShell, shell: { ...zhShell.shell, ai: { ...zhShell.shell.ai, ...zhPanel } } };
+const enUS = { ...enShell, shell: { ...enShell.shell, ai: { ...enShell.shell.ai, ...enPanel } } };
 
 function messagePaths(messages: Record<string, unknown>, prefix = ''): string[] {
   return Object.entries(messages)

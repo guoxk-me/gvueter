@@ -88,6 +88,12 @@ test('first login, admin operations, realtime delivery, audit download and logou
     await page.getByRole('button', { name: '停止', exact: true }).click();
     await expect.poll(status).toBe('cancelled');
     await expect(page.getByText('已停止', { exact: true })).toBeVisible();
+    // AI modified: the stopped stream must survive a new authenticated request without a late approval.
+    await page.reload();
+    await page.locator('#app-sidebar').getByRole('button', { name: 'AI 助手' }).click();
+    await expect(page.getByText('等待中断测试')).toHaveCount(1);
+    await expect(page.getByText('已停止', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '会话与任务记录' }).click();
     await page.getByRole('tab', { name: '历史任务' }).click();
     await expect(page.getByText('已通知测试成员')).toBeVisible();
     await page.keyboard.press('Escape');

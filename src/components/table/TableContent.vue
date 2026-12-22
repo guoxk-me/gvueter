@@ -216,7 +216,11 @@ const { resizingColumnId, resizingWidth, resizeGuideX, startColumnResize } = use
   enabled: () => Boolean(props.canCustomizeColumns),
   hasCustomWidths: () => Boolean(props.hasCustomWidths),
   viewport: scrollViewport,
-  settingMinWidth: (column) => props.columnSettingsMap?.get(column.id)?.minWidth ?? 72,
+  settingMinWidth: (column) =>
+    Math.max(
+      props.columnSettingsMap?.get(column.id)?.minWidth ?? 72,
+      fixedColumns.actionMinimums.value.get(column.id) ?? 0,
+    ),
   onResize: (id, width, persist, baselineWidths) =>
     emit('resizeColumn', id, width, persist, baselineWidths),
 });
@@ -362,6 +366,10 @@ function label(row: TableDisplayRow<T>) {
   <div
     ref="scrollViewport"
     data-slot="table-container"
+    :data-narrow="
+      viewportWidth < 640 || pinnedWidths.left + pinnedWidths.right + 80 > viewportWidth
+    "
+    :data-unpin-right="pinnedWidths.right + pinnedWidths.mobileLeft + 80 > viewportWidth"
     :data-density="density ?? 'default'"
     :data-striped="striped || undefined"
     :data-bordered="bordered || undefined"
@@ -1030,20 +1038,26 @@ tbody tr[data-row-drop='after'] > td {
   max-width: 100cqw;
   white-space: normal;
 }
-/* AI modified: keep a readable center on phones while the action column stays reachable. */
-@media (max-width: 639px) {
-  .table-scroll {
-    scroll-padding-inline-start: var(--table-mobile-fixed-start);
-  }
-  .table-scroll :deep(.pinned-cell[data-fixed='left']:not([data-mobile-fixed='true'])) {
-    position: static;
-    box-shadow: none;
-  }
-  .table-scroll :deep(.pinned-cell[data-fixed='left'][data-mobile-fixed='true']) {
-    left: var(--table-mobile-left, 0px) !important;
-  }
-  .row-drag-handle {
-    opacity: 0.7;
-  }
+/* AI modified: the dock can narrow a table below phone width on a desktop viewport. */
+.table-scroll[data-narrow='true'] {
+  scroll-padding-inline-start: var(--table-mobile-fixed-start);
+}
+.table-scroll[data-narrow='true']
+  :deep(.pinned-cell[data-fixed='left']:not([data-mobile-fixed='true'])) {
+  position: static;
+  box-shadow: none;
+}
+.table-scroll[data-narrow='true'] :deep(.pinned-cell[data-fixed='left'][data-mobile-fixed='true']) {
+  left: var(--table-mobile-left, 0px) !important;
+}
+.table-scroll[data-unpin-right='true'] {
+  scroll-padding-inline-end: 0;
+}
+.table-scroll[data-unpin-right='true'] :deep(.pinned-cell[data-fixed='right']) {
+  position: static;
+  box-shadow: none;
+}
+.table-scroll[data-narrow='true'] .row-drag-handle {
+  opacity: 0.7;
 }
 </style>

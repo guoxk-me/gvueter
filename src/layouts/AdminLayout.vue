@@ -227,7 +227,7 @@ useEventListener(document, 'keydown', (event) => {
     )
   ) {
     event.preventDefault();
-    if (isAiShortcut) void aiWorkspace.value?.open();
+    if (isAiShortcut) aiWorkspace.value?.toggle();
     else openSearch();
   }
 });
@@ -235,7 +235,11 @@ useEventListener(document, 'keydown', (event) => {
 <template>
   <div
     class="shell-theme shell-frame relative grid h-dvh min-w-0 bg-background text-foreground [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI','PingFang_SC','Microsoft_Yahei',sans-serif]"
-    :style="{ gridTemplateColumns: `${sidebarWidth}px minmax(0, 1fr)` }"
+    :data-resizing="aiWorkspace?.isResizing"
+    :style="{
+      '--shell-sidebar-width': sidebarWidth + 'px',
+      '--shell-assistant-width': (aiWorkspace?.columnWidth ?? 0) + 'px',
+    }"
   >
     <RouteProgressBar />
     <a
@@ -350,6 +354,7 @@ useEventListener(document, 'keydown', (event) => {
     <AiWorkspace
       v-if="aiContext"
       ref="aiWorkspace"
+      :sidebar-width="sidebarWidth"
       :key="aiContext"
       :context="aiContext"
       :owner="owner"
